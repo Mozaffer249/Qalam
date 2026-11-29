@@ -7,6 +7,7 @@ using Qalam.Core.Features.Student.Payments.Commands.CreateIapIntent;
 using Qalam.Core.Features.Student.Payments.Commands.CreatePaymentIntent;
 using Qalam.Core.Features.Student.Payments.Commands.PayEnrollmentParticipant;
 using Qalam.Core.Features.Student.Payments.Commands.PayWithWallet;
+using Qalam.Core.Features.Student.Payments.Commands.RestoreIapPurchases;
 using Qalam.Core.Features.Student.Payments.Queries.GetEnrollmentPaymentSummary;
 using Qalam.Core.Features.Student.Payments.Queries.GetMyPayments;
 using Qalam.Core.Features.Student.Payments.Queries.GetPaymentReceipt;
@@ -126,6 +127,19 @@ public class StudentPaymentController : AppControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ConfirmIapPayment([FromBody] ConfirmIapPaymentCommand command)
+    {
+        return NewResult(await Mediator.Send(command));
+    }
+
+    /// <summary>
+    /// Restore Apple IAP purchases for the current user. Returns the status of each
+    /// transaction (AlreadyApplied / Recovered / Refunded / Rejected / Unknown) plus a
+    /// summary of what the user currently has access to.
+    /// </summary>
+    [HttpPost(Router.StudentIapRestore)]
+    [ProducesResponseType(typeof(RestoreIapPurchasesResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> RestoreIapPurchases([FromBody] RestoreIapPurchasesCommand command)
     {
         return NewResult(await Mediator.Send(command));
     }

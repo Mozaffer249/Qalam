@@ -12,6 +12,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Apple Root CA certificates for App Store Server API JWS verification. -->
+    <EmbeddedResource Include="Security\Apple\Resources\AppleRootCA-G2.cer" />
+    <EmbeddedResource Include="Security\Apple\Resources\AppleRootCA-G3.cer" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="DnsClient" Version="1.8.0" />
     <PackageReference Include="FirebaseAdmin" Version="3.4.0" />
     <PackageReference Include="HtmlSanitizer" Version="9.0.892" />

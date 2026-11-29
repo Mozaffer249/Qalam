@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -6,28 +7,35 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Qalam.Data.DTOs.Payment;
 using Qalam.Data.Helpers;
 using Qalam.Service.Abstracts;
+using Qalam.Service.Security.Apple;
 
 namespace Qalam.Service.Implementations;
 
 public class AppleIapService : IAppleIapService
 {
-    private const string ClaimParticipantId = "pid";
+    // Token claim names. Kept short to limit JWT size (applicationUsername is only 128 chars).
+    private const string ClaimTargetKind = "k";
+    private const string ClaimTargetId = "tid";
     private const string ClaimProductId = "prd";
     private const string ClaimAmountSar = "amt";
 
     private readonly AppleIapSettings _settings;
     private readonly IHttpClientFactory _http;
+    private readonly IAppleJwsVerifier _jwsVerifier;
     private readonly ILogger<AppleIapService> _logger;
 
     public AppleIapService(
         IOptions<AppleIapSettings> settings,
         IHttpClientFactory http,
+        IAppleJwsVerifier jwsVerifier,
         ILogger<AppleIapService> logger)
     {
         _settings = settings.Value;
         _http = http;
+        _jwsVerifier = jwsVerifier;
         _logger = logger;
     }
 
@@ -38,40 +46,33 @@ public class AppleIapService : IAppleIapService
 
     // ── transaction token ──────────────────────────────────────────────────
 
-    public string CreateTransactionToken(int participantId, int userId, string productId, decimal amountSar)
+    public string CreateTransactionToken(IapTokenClaims claims)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.TokenSigningSecret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        var claims = new[]
+        var jwtClaims = new[]
         {
-            new Claim(ClaimTypes.NameIdentifier, userId.ToString()),
-            new Claim(ClaimParticipantId, participantId.ToString()),
-            new Claim(ClaimProductId, productId),
-            new Claim(ClaimAmountSar, amountSar.ToString("F2"))
+            new Claim(ClaimTypes.NameIdentifier, claims.UserId.ToString(CultureInfo.InvariantCulture)),
+            new Claim(ClaimTargetKind, ((int)claims.Kind).ToString(CultureInfo.InvariantCulture)),
+            new Claim(ClaimTargetId, claims.TargetId.ToString(CultureInfo.InvariantCulture)),
+            new Claim(ClaimProductId, claims.ProductId),
+            new Claim(ClaimAmountSar, claims.AmountSar.ToString("F2", CultureInfo.InvariantCulture)),
         };
 
         var token = new JwtSecurityToken(
             issuer: "qalam-iap",
             audience: "apple-iap",
-            claims: claims,
+            claims: jwtClaims,
             expires: DateTime.UtcNow.AddHours(1),
             signingCredentials: creds);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    public bool TryParseTransactionToken(
-        string token,
-        out int participantId,
-        out int userId,
-        out string productId,
-        out decimal amountSar)
+    public bool TryParseTransactionToken(string token, out IapTokenClaims claims)
     {
-        participantId = 0;
-        userId = 0;
-        productId = string.Empty;
-        amountSar = 0;
+        claims = default!;
 
         try
         {
@@ -88,23 +89,29 @@ public class AppleIapService : IAppleIapService
                 ClockSkew = TimeSpan.FromMinutes(2)
             }, out _);
 
-            var pidClaim = principal.FindFirst(ClaimParticipantId)?.Value;
             var uidClaim = principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var kindClaim = principal.FindFirst(ClaimTargetKind)?.Value;
+            var tidClaim = principal.FindFirst(ClaimTargetId)?.Value;
             var prdClaim = principal.FindFirst(ClaimProductId)?.Value;
             var amtClaim = principal.FindFirst(ClaimAmountSar)?.Value;
 
-            if (string.IsNullOrEmpty(pidClaim) ||
-                string.IsNullOrEmpty(uidClaim) ||
+            if (string.IsNullOrEmpty(uidClaim) ||
+                string.IsNullOrEmpty(kindClaim) ||
+                string.IsNullOrEmpty(tidClaim) ||
                 string.IsNullOrEmpty(prdClaim) ||
                 string.IsNullOrEmpty(amtClaim))
                 return false;
 
-            if (!int.TryParse(pidClaim, out participantId) ||
-                !int.TryParse(uidClaim, out userId) ||
-                !decimal.TryParse(amtClaim, out amountSar))
+            if (!int.TryParse(uidClaim, NumberStyles.Integer, CultureInfo.InvariantCulture, out var userId) ||
+                !int.TryParse(kindClaim, NumberStyles.Integer, CultureInfo.InvariantCulture, out var kindRaw) ||
+                !int.TryParse(tidClaim, NumberStyles.Integer, CultureInfo.InvariantCulture, out var targetId) ||
+                !decimal.TryParse(amtClaim, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
                 return false;
 
-            productId = prdClaim;
+            if (!Enum.IsDefined(typeof(IapTargetKind), kindRaw))
+                return false;
+
+            claims = new IapTokenClaims((IapTargetKind)kindRaw, targetId, userId, prdClaim, amount);
             return true;
         }
         catch (Exception ex)
@@ -153,16 +160,23 @@ public class AppleIapService : IAppleIapService
                 return null;
             }
 
-            // Response is a JWS (signed JWT). Decode payload without signature verification
-            // (transport security via HTTPS + TLS is sufficient for initial implementation).
+            // Response body is a JWS (signed JWT) carrying the transaction info.
+            // Verify the signature against Apple's root CA chain before trusting any field.
             using var doc = JsonDocument.Parse(body);
-            if (!doc.RootElement.TryGetProperty("signedTransactionInfo", out var jws))
+            if (!doc.RootElement.TryGetProperty("signedTransactionInfo", out var jwsEl))
             {
                 _logger.LogWarning("App Store response missing signedTransactionInfo for {TransactionId}", transactionId);
                 return null;
             }
 
-            return DecodeJwsPayload(jws.GetString() ?? string.Empty);
+            var payloadJson = _jwsVerifier.VerifyAndGetRawPayload(jwsEl.GetString() ?? string.Empty);
+            if (payloadJson == null)
+            {
+                _logger.LogWarning("App Store signedTransactionInfo failed JWS verification for {TransactionId}", transactionId);
+                return null;
+            }
+
+            return ParseTransactionInfo(payloadJson);
         }
         catch (Exception ex)
         {
@@ -210,26 +224,11 @@ public class AppleIapService : IAppleIapService
         return handler.CreateEncodedJwt(descriptor);
     }
 
-    private static AppleTransactionInfo? DecodeJwsPayload(string jws)
+    private static AppleTransactionInfo? ParseTransactionInfo(string payloadJson)
     {
-        if (string.IsNullOrEmpty(jws)) return null;
-
-        var parts = jws.Split('.');
-        if (parts.Length < 2) return null;
-
-        // Pad the base64url-encoded payload
-        var payload = parts[1];
-        payload = payload.Replace('-', '+').Replace('_', '/');
-        switch (payload.Length % 4)
-        {
-            case 2: payload += "=="; break;
-            case 3: payload += "="; break;
-        }
-
         try
         {
-            var json = Encoding.UTF8.GetString(Convert.FromBase64String(payload));
-            using var doc = JsonDocument.Parse(json);
+            using var doc = JsonDocument.Parse(payloadJson);
             var root = doc.RootElement;
 
             return new AppleTransactionInfo

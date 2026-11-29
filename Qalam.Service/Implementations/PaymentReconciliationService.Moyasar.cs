@@ -277,24 +277,30 @@ public partial class PaymentReconciliationService
         if (!string.IsNullOrWhiteSpace(remote.Id))
         {
             var byId = await _payments.GetByProviderTransactionIdAsync(remote.Id, cancellationToken);
-            if (byId != null) return byId;
+            if (IsOtherProvider(byId)) return byId;
         }
 
         if (!string.IsNullOrWhiteSpace(remote.InvoiceId))
         {
             var byInvoice = await _payments.GetByProviderInvoiceIdAsync(remote.InvoiceId, cancellationToken)
                 ?? await _payments.GetByProviderTransactionIdAsync(remote.InvoiceId, cancellationToken);
-            if (byInvoice != null) return byInvoice;
+            if (IsOtherProvider(byInvoice)) return byInvoice;
         }
 
         if (remote.Metadata != null
             && remote.Metadata.TryGetValue("paymentId", out var localPaymentIdRaw)
             && int.TryParse(localPaymentIdRaw, out var localPaymentId))
         {
-            return await _payments.GetByIdWithItemsAsync(localPaymentId, cancellationToken);
+            var byLocalId = await _payments.GetByIdWithItemsAsync(localPaymentId, cancellationToken);
+            if (IsOtherProvider(byLocalId)) return byLocalId;
         }
 
         return null;
+
+        // Never reconcile an Apple IAP row through the Moyasar sweep: ids could collide
+        // in principle, and Moyasar can neither fetch nor refund an Apple transaction.
+        static bool IsOtherProvider(Payment? p)
+            => p != null && p.PaymentProvider != Qalam.Data.Helpers.AppleIapSettings.ProviderName;
     }
 
     private async Task RecordReconEventAsync(

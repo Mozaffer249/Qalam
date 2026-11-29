@@ -113,7 +113,6 @@ namespace Qalam.Service
             services.AddTransient<IPaymentConfirmationService, PaymentConfirmationService>();
             services.AddTransient<IPaymentIntentService, PaymentIntentService>();
             services.AddHttpClient("AppleIap");
-            services.AddTransient<IAppleIapValidator, AppleIapValidator>();
             services.AddTransient<IPaymentWebhookService, PaymentWebhookService>();
             services.AddTransient<IPaymentTransactionEventService, PaymentTransactionEventService>();
             services.AddTransient<IPaymentReconciliationService, PaymentReconciliationService>();
@@ -126,12 +125,14 @@ namespace Qalam.Service
             services.AddHttpClient<HyperPayPaymentGateway>();
             services.AddHttpClient<StripePaymentGateway>();
             services.AddTransient<MockPaymentGateway>();
+            services.AddTransient<AppleIapPaymentGateway>();
 
             services.AddTransient<IPaymentGateway>(sp => sp.GetRequiredService<MockPaymentGateway>());
             services.AddTransient<IPaymentGateway>(sp => sp.GetRequiredService<MoyasarPaymentGateway>());
             services.AddTransient<IPaymentGateway>(sp => sp.GetRequiredService<PayTabsPaymentGateway>());
             services.AddTransient<IPaymentGateway>(sp => sp.GetRequiredService<HyperPayPaymentGateway>());
             services.AddTransient<IPaymentGateway>(sp => sp.GetRequiredService<StripePaymentGateway>());
+            services.AddTransient<IPaymentGateway>(sp => sp.GetRequiredService<AppleIapPaymentGateway>());
             services.AddTransient<IAdminFinanceService, AdminFinanceService>();
             services.AddTransient<IAdminFinanceTransactionService, AdminFinanceTransactionService>();
             services.AddTransient<ITeacherFinanceImpactService, TeacherFinanceImpactService>();
@@ -180,7 +181,10 @@ namespace Qalam.Service
             // Apple IAP
             services.Configure<Qalam.Data.Helpers.AppleIapSettings>(
                 configuration.GetSection(Qalam.Data.Helpers.AppleIapSettings.SectionName));
+            services.AddSingleton<Qalam.Service.Security.Apple.IAppleJwsVerifier,
+                Qalam.Service.Security.Apple.AppleJwsVerifier>();
             services.AddTransient<IAppleIapService, AppleIapService>();
+            services.AddTransient<IAppleIapRefundReversalService, AppleIapRefundReversalService>();
 
             // LRS / xAPI
             services.Configure<Qalam.Data.Helpers.LrsSettings>(

@@ -13,6 +13,7 @@ public class PaymentWebhookService : IPaymentWebhookService
     private readonly IRefundRepository _refundRepository;
     private readonly IPaymentConfirmationService _confirmationService;
     private readonly IPaymentTransactionEventService _events;
+    private readonly IAppleIapRefundReversalService _appleRefundReversal;
     private readonly ILogger<PaymentWebhookService> _logger;
 
     public PaymentWebhookService(
@@ -21,6 +22,7 @@ public class PaymentWebhookService : IPaymentWebhookService
         IRefundRepository refundRepository,
         IPaymentConfirmationService confirmationService,
         IPaymentTransactionEventService events,
+        IAppleIapRefundReversalService appleRefundReversal,
         ILogger<PaymentWebhookService> logger)
     {
         _gatewayResolver = gatewayResolver;
@@ -28,6 +30,7 @@ public class PaymentWebhookService : IPaymentWebhookService
         _refundRepository = refundRepository;
         _confirmationService = confirmationService;
         _events = events;
+        _appleRefundReversal = appleRefundReversal;
         _logger = logger;
     }
 
@@ -334,7 +337,8 @@ public class PaymentWebhookService : IPaymentWebhookService
         }
 
         if (mappedStatus == PaymentStatus.Refunded
-            || normalized is "payment_refunded" or "charge.refunded" or "invoice_refunded")
+            || normalized is "payment_refunded" or "charge.refunded" or "invoice_refunded"
+            || normalized is "apple_refund" or "apple_revoke")
         {
             var statusBefore = payment.Status;
             if (payment.Status != PaymentStatus.Refunded)
@@ -348,6 +352,22 @@ public class PaymentWebhookService : IPaymentWebhookService
                 foreach (var ep in eps)
                     ep.Status = PaymentStatus.Refunded;
                 await _refundRepository.SaveChangesAsync(cancellationToken);
+
+                // Apple returned the money to the customer directly; reverse the access/credit
+                // the original IAP granted (cancel enrollment, cancel package, debit top-up).
+                if (payment.PaymentProvider.Equals(AppleIapPaymentGateway.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        await _appleRefundReversal.ReverseAsync(payment.Id, cancellationToken);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex,
+                            "Apple IAP refund reversal failed for payment {PaymentId}; manual follow-up required.",
+                            payment.Id);
+                    }
+                }
             }
 
             var refundReq = new PaymentTransactionEventRequest
@@ -398,6 +418,11 @@ public class PaymentWebhookService : IPaymentWebhookService
         IReadOnlyDictionary<string, string> headers,
         PaymentWebhookParseResult parsed)
     {
+        // Gateway-supplied event id wins (e.g. Apple's notificationUUID is in the signed body,
+        // not a header, so the gateway extracts it during parse).
+        if (!string.IsNullOrWhiteSpace(parsed.ProviderEventId))
+            return parsed.ProviderEventId.Trim();
+
         foreach (var key in new[] { "X-Moyasar-Delivery-Id", "X-Request-Id", "X-Event-Id" })
         {
             if (headers.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v))

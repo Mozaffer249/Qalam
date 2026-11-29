@@ -552,6 +552,8 @@ namespace Qalam.Data.AppMetaData
         public const string StudentIapIntent = Rule + "Student/Payments/IapIntent";
         /// <summary>Confirm Apple IAP after StoreKit purchase: Api/V1/Student/Payments/IapConfirm</summary>
         public const string StudentIapConfirm = Rule + "Student/Payments/IapConfirm";
+        /// <summary>Restore IAP purchases for the current user: Api/V1/Student/Payments/IapRestore</summary>
+        public const string StudentIapRestore = Rule + "Student/Payments/IapRestore";
 
         /// <summary>Student wallet summary: Api/V1/Student/Wallet</summary>
         public const string StudentWallet = Rule + "Student/Wallet";
@@ -566,6 +568,8 @@ namespace Qalam.Data.AppMetaData
         public const string PaymentWebhook = Rule + "Payments/Webhooks/{provider}";
         /// <summary>Moyasar webhook receiver (legacy alias): Api/V1/Payments/Webhooks/Moyasar</summary>
         public const string MoyasarWebhook = Rule + "Payments/Webhooks/Moyasar";
+        /// <summary>Apple App Store Server Notifications V2: Api/V1/Payments/Webhooks/AppleIap</summary>
+        public const string AppleIapWebhook = Rule + "Payments/Webhooks/AppleIap";
         /// <summary>
         /// Backward-compatible Moyasar dashboard URL (singular): Api/V1/Payments/Webhook.
         /// Prefer <see cref="MoyasarWebhook"/> going forward.

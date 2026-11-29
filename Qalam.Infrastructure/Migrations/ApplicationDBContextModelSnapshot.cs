@@ -5004,6 +5004,11 @@ namespace Qalam.Infrastructure.Migrations
 
                     b.HasIndex("PayerUserId");
 
+                    b.HasIndex("ProviderTransactionId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Payments_AppleIap_TransactionId_Unique")
+                        .HasFilter("[PaymentProvider] = 'AppleIap' AND [ProviderTransactionId] IS NOT NULL");
+
                     b.HasIndex("PaymentProvider", "ProviderInvoiceId")
                         .HasFilter("[ProviderInvoiceId] IS NOT NULL");
 

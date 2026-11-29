@@ -8,8 +8,21 @@ public class AppleIapSettings
 {
     public const string SectionName = "AppleIapSettings";
 
+    /// <summary>
+    /// Canonical value written to <see cref="Qalam.Data.Entity.Payment.Payment.PaymentProvider"/>
+    /// for Apple IAP payments. Keep in sync with the gateway wrapper.
+    /// </summary>
+    public const string ProviderName = "AppleIap";
+
     /// <summary>Set false to skip Apple verification (staging/dev mock flows).</summary>
     public bool Enabled { get; set; }
+
+    /// <summary>
+    /// When true, the App Store Server Notifications V2 webhook accepts and processes
+    /// incoming refund/revoke notifications. Independent of <see cref="Enabled"/> so that
+    /// staging can verify sandbox purchases without exposing a webhook.
+    /// </summary>
+    public bool WebhookEnabled { get; set; } = true;
 
     /// <summary>App bundle ID as registered in App Store Connect (e.g. com.qalam.sa).</summary>
     public string BundleId { get; set; } = string.Empty;

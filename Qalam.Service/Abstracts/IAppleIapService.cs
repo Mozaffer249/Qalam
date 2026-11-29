@@ -1,3 +1,5 @@
+using Qalam.Data.DTOs.Payment;
+
 namespace Qalam.Service.Abstracts;
 
 public interface IAppleIapService
@@ -9,21 +11,16 @@ public interface IAppleIapService
     string? ResolveProductId(decimal amountSar);
 
     /// <summary>
-    /// Creates a signed JWT token that encodes the IAP intent (participantId, userId,
-    /// productId, amountSar). Pass this as <c>applicationUserName</c> to StoreKit.
+    /// Creates a signed JWT token that encodes an IAP intent's target + payer + amount.
+    /// Pass the string back to StoreKit as <c>applicationUsername</c>.
     /// </summary>
-    string CreateTransactionToken(int participantId, int userId, string productId, decimal amountSar);
+    string CreateTransactionToken(IapTokenClaims claims);
 
     /// <summary>
-    /// Validates and decodes a <see cref="CreateTransactionToken"/> token.
+    /// Validates and decodes a token minted by <see cref="CreateTransactionToken"/>.
     /// Returns false if the token is expired, tampered, or missing required claims.
     /// </summary>
-    bool TryParseTransactionToken(
-        string token,
-        out int participantId,
-        out int userId,
-        out string productId,
-        out decimal amountSar);
+    bool TryParseTransactionToken(string token, out IapTokenClaims claims);
 
     /// <summary>
     /// Calls the App Store Server API to verify a completed transaction.
@@ -31,6 +28,14 @@ public interface IAppleIapService
     /// </summary>
     Task<AppleTransactionInfo?> VerifyTransactionAsync(string transactionId, CancellationToken ct = default);
 }
+
+/// <summary>Claims encoded in the server-minted IAP transaction token.</summary>
+public sealed record IapTokenClaims(
+    IapTargetKind Kind,
+    int TargetId,
+    int UserId,
+    string ProductId,
+    decimal AmountSar);
 
 /// <summary>Minimal projection of an App Store Server API transaction.</summary>
 public sealed class AppleTransactionInfo

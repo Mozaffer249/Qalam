@@ -225,6 +225,18 @@ public sealed class PackageSubscriptionService(ApplicationDBContext db, PackageC
     internal static PackageDto ReadOffer(PackageSubscription row)
         => JsonSerializer.Deserialize<PackageDto>(row.OfferSnapshot)!;
 
+    /// <summary>
+    /// Returns the frozen final price (SAR) for a pending-payment subscription owned by
+    /// <paramref name="payerUserId"/>. Used by Apple IAP intent to size the tier SKU.
+    /// </summary>
+    public async Task<decimal> GetPendingFinalPriceSarAsync(int subscriptionId, int payerUserId, CancellationToken ct)
+    {
+        var subscription = await LoadAsync(subscriptionId, payerUserId, ct);
+        if (subscription.Status != PackageSubscriptionStatus.PendingPayment)
+            throw new PackageException("PackageNotPayable");
+        return ReadOffer(subscription).Price.FinalPrice;
+    }
+
     internal static PackageSubscriptionStatus Status(PackageSubscription row, DateTime now)
     {
         if (row.Status == PackageSubscriptionStatus.PendingPayment && row.PaymentDeadline <= now)

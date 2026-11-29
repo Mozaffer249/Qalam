@@ -80,6 +80,12 @@ public class PaymentWebhookParseResult
     public IReadOnlyList<string>? AlternateProviderPaymentIds { get; init; }
 
     /// <summary>
+    /// Gateway-supplied event id when no standard header carries it
+    /// (e.g. Apple's <c>notificationUUID</c>). Used for delivery-duplicate detection.
+    /// </summary>
+    public string? ProviderEventId { get; init; }
+
+    /// <summary>
     /// When true, webhook service must re-fetch from the gateway before mutating state
     /// (unsigned invoice callback bodies must not be trusted alone).
     /// </summary>
@@ -91,7 +97,8 @@ public class PaymentWebhookParseResult
         PaymentStatus? mappedStatus,
         string? message = null,
         IReadOnlyList<string>? alternateProviderPaymentIds = null,
-        bool requiresRemoteVerification = false) => new()
+        bool requiresRemoteVerification = false,
+        string? providerEventId = null) => new()
     {
         Auth = PaymentWebhookAuthResult.Ok,
         ProviderPaymentId = providerPaymentId,
@@ -99,7 +106,8 @@ public class PaymentWebhookParseResult
         MappedStatus = mappedStatus,
         Message = message,
         AlternateProviderPaymentIds = alternateProviderPaymentIds,
-        RequiresRemoteVerification = requiresRemoteVerification
+        RequiresRemoteVerification = requiresRemoteVerification,
+        ProviderEventId = providerEventId,
     };
 }
 
