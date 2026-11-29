@@ -17,6 +17,14 @@ public class CourseScheduleRepository : GenericRepositoryAsync<CourseSchedule>, 
         _context = context;
     }
 
+    public Task AcquireTeacherBookingLockAsync(int teacherId, CancellationToken ct)
+        => PackageLocks.AcquireAsync(_context, $"teacher-booking:{teacherId}", ct);
+
+    public Task<DateTime?> GetPackageStudyEndAsync(int enrollmentId, CancellationToken ct)
+        => _context.Enrollments.AsNoTracking().Where(x => x.Id == enrollmentId)
+            .Select(x => x.PackageSubscription != null ? x.PackageSubscription.StudyEndsAt : null)
+            .SingleOrDefaultAsync(ct);
+
     public async Task<HashSet<(DateOnly Date, int TeacherAvailabilityId)>> GetScheduledSlotsAsync(
         DateOnly fromDate,
         DateOnly toDate,

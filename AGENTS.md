@@ -11,6 +11,7 @@ Education platform monorepo: .NET 8 backend + Admin (Next.js) + Teacher (Vite) +
 | Business logic | [BUSINESS_LOGIC.md](BUSINESS_LOGIC.md) |
 | User stories S1/S2 | [docs/USER-STORIES-Scenarios-1-and-2.md](docs/USER-STORIES-Scenarios-1-and-2.md) |
 | Deployment | [DEPLOYMENT.md](DEPLOYMENT.md) |
+| Packages and discounts | [docs/PACKAGES-AND-DISCOUNTS.md](docs/PACKAGES-AND-DISCOUNTS.md) |
 | Cursor rules | [.cursor/rules/](.cursor/rules/) |
 | Rules generator | [docs/CURSOR-RULES-PROMPT.md](docs/CURSOR-RULES-PROMPT.md) |
 | Student app agent | `AGENTS.md` inside the student repo (`github.com/ahmedhantop/qalam`) |

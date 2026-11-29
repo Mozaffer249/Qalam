@@ -50,7 +50,7 @@ public static class EnrollmentLifecycleRules
             return false;
 
         if (enrollment.EnrollmentStatus == EnrollmentStatus.PendingPayment)
-            return true;
+            return !enrollment.PackageSubscriptionId.HasValue;
 
         if (enrollment.EnrollmentStatus == EnrollmentStatus.Active)
         {

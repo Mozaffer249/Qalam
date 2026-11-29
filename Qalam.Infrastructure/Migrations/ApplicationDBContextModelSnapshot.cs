@@ -1420,6 +1420,9 @@ namespace Qalam.Infrastructure.Migrations
                     b.Property<int?>("OwnerUserId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("PackageSubscriptionId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("PaidByUserId")
                         .HasColumnType("int");
 
@@ -1468,6 +1471,8 @@ namespace Qalam.Infrastructure.Migrations
                     b.HasIndex("LeaderStudentId");
 
                     b.HasIndex("OwnerUserId");
+
+                    b.HasIndex("PackageSubscriptionId");
 
                     b.HasIndex("PaidByUserId");
 
@@ -4708,6 +4713,176 @@ namespace Qalam.Infrastructure.Migrations
                     b.HasIndex("TeacherId", "Status");
 
                     b.ToTable("SessionRequestTargets", "sr");
+                });
+
+            modelBuilder.Entity("Qalam.Data.Entity.Packages.EducationPackage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("AllowsGroup")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DescriptionAr")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("DescriptionEn")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<decimal>("DiscountPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("NameAr")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal>("OriginalPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SaleEndsAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("SaleStartsAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("StudyDays")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsDeleted", "IsActive", "SaleEndsAt");
+
+                    b.ToTable("EducationPackages", "course");
+                });
+
+            modelBuilder.Entity("Qalam.Data.Entity.Packages.EducationPackageItem", b =>
+                {
+                    b.Property<int>("EducationPackageId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SubjectId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CourseId")
+                        .HasColumnType("int");
+
+                    b.HasKey("EducationPackageId", "SubjectId");
+
+                    b.HasIndex("CourseId");
+
+                    b.HasIndex("SubjectId");
+
+                    b.HasIndex("EducationPackageId", "CourseId")
+                        .IsUnique();
+
+                    b.ToTable("EducationPackageItems", "course");
+                });
+
+            modelBuilder.Entity("Qalam.Data.Entity.Packages.PackageSubscription", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("ActivatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ActivatedPaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("CheckoutKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("EducationPackageId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OfferSnapshot")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("PayerUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("PaymentDeadline")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("PrimaryStudentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("StudyEndsAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActivatedPaymentId");
+
+                    b.HasIndex("PrimaryStudentId");
+
+                    b.HasIndex("EducationPackageId", "Status");
+
+                    b.HasIndex("PayerUserId", "CheckoutKey")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "PaymentDeadline");
+
+                    b.ToTable("PackageSubscriptions", "course");
                 });
 
             modelBuilder.Entity("Qalam.Data.Entity.Payment.EnrollmentPayment", b =>
@@ -8782,6 +8957,11 @@ namespace Qalam.Infrastructure.Migrations
                         .HasForeignKey("OwnerUserId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Qalam.Data.Entity.Packages.PackageSubscription", "PackageSubscription")
+                        .WithMany("Enrollments")
+                        .HasForeignKey("PackageSubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Qalam.Data.Entity.Identity.User", "PaidByUser")
                         .WithMany()
                         .HasForeignKey("PaidByUserId")
@@ -8820,6 +9000,8 @@ namespace Qalam.Infrastructure.Migrations
                     b.Navigation("OpenSessionRequest");
 
                     b.Navigation("OwnerUser");
+
+                    b.Navigation("PackageSubscription");
 
                     b.Navigation("PaidByUser");
 
@@ -9765,6 +9947,67 @@ namespace Qalam.Infrastructure.Migrations
                     b.Navigation("OpenSessionRequest");
 
                     b.Navigation("Teacher");
+                });
+
+            modelBuilder.Entity("Qalam.Data.Entity.Packages.EducationPackageItem", b =>
+                {
+                    b.HasOne("Qalam.Data.Entity.Course.Course", "Course")
+                        .WithMany()
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Qalam.Data.Entity.Packages.EducationPackage", "Package")
+                        .WithMany("Items")
+                        .HasForeignKey("EducationPackageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Qalam.Data.Entity.Education.Subject", "Subject")
+                        .WithMany()
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Course");
+
+                    b.Navigation("Package");
+
+                    b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("Qalam.Data.Entity.Packages.PackageSubscription", b =>
+                {
+                    b.HasOne("Qalam.Data.Entity.Payment.Payment", "ActivatedPayment")
+                        .WithMany()
+                        .HasForeignKey("ActivatedPaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Qalam.Data.Entity.Packages.EducationPackage", "Package")
+                        .WithMany()
+                        .HasForeignKey("EducationPackageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Qalam.Data.Entity.Identity.User", "Payer")
+                        .WithMany()
+                        .HasForeignKey("PayerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Qalam.Data.Entity.Student.Student", "PrimaryStudent")
+                        .WithMany()
+                        .HasForeignKey("PrimaryStudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ActivatedPayment");
+
+                    b.Navigation("Package");
+
+                    b.Navigation("Payer");
+
+                    b.Navigation("PrimaryStudent");
                 });
 
             modelBuilder.Entity("Qalam.Data.Entity.Payment.EnrollmentPayment", b =>
@@ -11067,6 +11310,16 @@ namespace Qalam.Infrastructure.Migrations
             modelBuilder.Entity("Qalam.Data.Entity.OpenSessionRequests.OpenSessionRequestSession", b =>
                 {
                     b.Navigation("Units");
+                });
+
+            modelBuilder.Entity("Qalam.Data.Entity.Packages.EducationPackage", b =>
+                {
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("Qalam.Data.Entity.Packages.PackageSubscription", b =>
+                {
+                    b.Navigation("Enrollments");
                 });
 
             modelBuilder.Entity("Qalam.Data.Entity.Payment.Payment", b =>

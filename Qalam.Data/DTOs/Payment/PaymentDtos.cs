@@ -20,6 +20,7 @@ public class PayEnrollmentParticipantRequestDto
 /// </summary>
 public class PaymentResultDto
 {
+    public int? PackageSubscriptionId { get; set; }
     public int PaymentId { get; set; }
     public PaymentStatus Status { get; set; }
     public decimal TotalAmount { get; set; }
@@ -97,6 +98,7 @@ public class ConfirmIapPaymentRequestDto
 /// <summary>Paginated student payment history row.</summary>
 public class StudentPaymentListItemDto
 {
+    public int? PackageSubscriptionId { get; set; }
     public int PaymentId { get; set; }
     public PaymentStatus Status { get; set; }
     public decimal TotalAmount { get; set; }
@@ -129,6 +131,7 @@ public class PaymentReceiptRefundDto
 /// <summary>Student-facing payment receipt detail.</summary>
 public class StudentPaymentReceiptDto
 {
+    public int? PackageSubscriptionId { get; set; }
     public int PaymentId { get; set; }
     public PaymentStatus Status { get; set; }
     public decimal TotalAmount { get; set; }
@@ -155,26 +158,12 @@ public class ConfirmPaymentRequestDto
     public string GivenId { get; set; } = string.Empty;
 }
 
-/// <summary>Body for creating an Apple IAP intent.</summary>
-public class CreateIapIntentRequestDto
-{
-    public int ParticipantId { get; set; }
-}
-
 /// <summary>Client payload for Apple IAP — product ID to purchase + server token.</summary>
 public class IapIntentDto
 {
     public string IapProductId { get; set; } = string.Empty;
     public string TransactionToken { get; set; } = string.Empty;
     public decimal AmountSar { get; set; }
-}
-
-/// <summary>Body for confirming an Apple IAP after StoreKit purchase.</summary>
-public class ConfirmIapPaymentRequestDto
-{
-    public int ParticipantId { get; set; }
-    public string TransactionId { get; set; } = string.Empty;
-    public string TransactionToken { get; set; } = string.Empty;
 }
 
 public class EnrollmentParticipantPaymentSummaryDto

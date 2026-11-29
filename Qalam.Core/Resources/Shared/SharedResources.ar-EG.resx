@@ -79,4 +79,23 @@
   <data name="EmailBelongsToExistingAccount" xml:space="preserve">
     <value>هذا البريد الإلكتروني مسجل بحساب آخر. سجّل الدخول برقم الجوال المرتبط بذلك الحساب لإضافة صلاحية الطالب.</value>
   </data>
+  <data name="PackageNotFound" xml:space="preserve"><value>الباقة غير موجودة.</value></data>
+  <data name="PackageSubscriptionNotFound" xml:space="preserve"><value>اشتراك الباقة غير موجود.</value></data>
+  <data name="PackageChanged" xml:space="preserve"><value>تم تعديل الباقة. حدّث البيانات وحاول مرة أخرى.</value></data>
+  <data name="PackageUnavailable" xml:space="preserve"><value>هذه الباقة غير متاحة حالياً.</value></data>
+  <data name="PackageCourseIneligible" xml:space="preserve"><value>إحدى الدورات المحددة غير مؤهلة لهذه الباقة.</value></data>
+  <data name="PackageLearnerForbidden" xml:space="preserve"><value>اختر متعلماً من حسابك.</value></data>
+  <data name="PackageInvalidGroup" xml:space="preserve"><value>تحقق من عدد المتعلمين المحددين وسعة الدورة الجماعية.</value></data>
+  <data name="PackageInvalidCourses" xml:space="preserve"><value>اختر مواعيد الجلسات لجميع الدورات المحددة.</value></data>
+  <data name="PackageInvalidSlots" xml:space="preserve"><value>أحد المواعيد غير متاح أو يتداخل مع جلسة أخرى أو يقع خارج مدة الدراسة.</value></data>
+  <data name="PackageDuplicate" xml:space="preserve"><value>لدى أحد المتعلمين المحددين اشتراك في هذه الباقة.</value></data>
+  <data name="PackageCheckoutKeyUsed" xml:space="preserve"><value>سبق إرسال عملية الشراء هذه باختيارات مختلفة.</value></data>
+  <data name="PackageNotPayable" xml:space="preserve"><value>هذا الاشتراك لم يعد بانتظار الدفع.</value></data>
+  <data name="PackageWalletInsufficient" xml:space="preserve"><value>رصيد محفظتك غير كافٍ.</value></data>
+  <data name="PackageInvalidPaymentMethod" xml:space="preserve"><value>اختر طريقة دفع متاحة.</value></data>
+  <data name="PackageUseMock" xml:space="preserve"><value>استخدم خيار الدفع التجريبي في هذه البيئة.</value></data>
+  <data name="PackagePaymentUnavailable" xml:space="preserve"><value>تعذر بدء الدفع. يرجى المحاولة مرة أخرى.</value></data>
+  <data name="PackageInvalidDefinition" xml:space="preserve"><value>تحقق من بيانات الباقة وتواريخها وسعرها ودوراتها.</value></data>
+  <data name="PackagePaymentReversed" xml:space="preserve"><value>تم إرجاع مبلغ الدفع إلى محفظتك.</value></data>
+  <data name="PackagePaymentMismatch" xml:space="preserve"><value>مبلغ الدفع لا يطابق إجمالي الباقة.</value></data>
 </root>

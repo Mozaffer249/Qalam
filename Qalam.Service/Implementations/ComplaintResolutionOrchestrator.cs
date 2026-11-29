@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Qalam.Data.Entity.Common.Enums;
 using Qalam.Data.Entity.Complaint;
 using Qalam.Data.Entity.Course;
+using Qalam.Data.Entity.Payment;
 using Qalam.Data.Helpers;
 using Qalam.Infrastructure.Abstracts;
 using Qalam.Infrastructure.context;
@@ -493,7 +494,7 @@ public class ComplaintResolutionOrchestrator : IComplaintResolutionOrchestrator
                 payment = await _db.Payments.AsNoTracking()
                     .Where(p => p.Status == PaymentStatus.Succeeded
                                 && (p.EnrollmentPayments.Any(ep => ep.EnrollmentParticipant.EnrollmentId == enrollmentId)
-                                    || p.PaymentItems.Any(i => i.ReferenceId == enrollmentId)))
+                                    || p.PaymentItems.Any(i => i.ItemType == PaymentItemType.CourseEnrollment && i.ReferenceId == enrollmentId)))
                     .OrderByDescending(p => p.Id)
                     .FirstOrDefaultAsync(cancellationToken);
             }
@@ -502,10 +503,18 @@ public class ComplaintResolutionOrchestrator : IComplaintResolutionOrchestrator
             {
                 paymentId = payment.Id;
                 currency = payment.Currency;
+                var packagePayment = await _db.Set<PaymentItem>().AsNoTracking()
+                    .AnyAsync(i => i.PaymentId == payment.Id && i.ItemType == PaymentItemType.PackageSubscription, cancellationToken);
+                var paid = packagePayment
+                    ? await _db.Enrollments.AsNoTracking().Where(e => e.Id == complaint.EnrollmentId
+                        && e.PackageSubscription!.ActivatedPaymentId == payment.Id)
+                        .Select(e => (decimal?)e.AmountDue).SingleOrDefaultAsync(cancellationToken) ?? 0m
+                    : payment.TotalAmount;
                 var refunded = await _db.Refunds.AsNoTracking()
-                    .Where(r => r.PaymentId == payment.Id && r.Status == RefundStatus.Succeeded)
+                    .Where(r => r.PaymentId == payment.Id && r.Status == RefundStatus.Succeeded
+                        && (!packagePayment || r.EnrollmentId == complaint.EnrollmentId))
                     .SumAsync(r => (decimal?)r.Amount, cancellationToken) ?? 0m;
-                remaining = Math.Max(0m, payment.TotalAmount - refunded);
+                remaining = Math.Max(0m, paid - refunded);
             }
             else
             {

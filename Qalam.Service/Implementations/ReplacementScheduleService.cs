@@ -3,6 +3,7 @@ using Qalam.Data.Entity.Common.Enums;
 using Qalam.Data.Entity.Course;
 using Qalam.Data.Helpers;
 using Qalam.Infrastructure.context;
+using Qalam.Infrastructure.Repositories;
 using Qalam.Service.Abstracts;
 
 namespace Qalam.Service.Implementations;
@@ -21,7 +22,18 @@ public class ReplacementScheduleService : IReplacementScheduleService
         int? durationMinutes = null,
         CancellationToken cancellationToken = default)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        await using var transaction = _db.Database.CurrentTransaction == null
+            ? await _db.Database.BeginTransactionAsync(cancellationToken) : null;
+        var selectedAvailabilityId = teacherAvailabilityId ?? source.TeacherAvailabilityId;
+        var studyEnd = await _db.Enrollments.Where(x => x.Id == source.EnrollmentId)
+            .Select(x => x.PackageSubscription != null ? x.PackageSubscription.StudyEndsAt : null)
+            .SingleOrDefaultAsync(cancellationToken);
+        var availability = await _db.TeacherAvailabilities.Include(x => x.TimeSlot)
+            .SingleOrDefaultAsync(x => x.Id == selectedAvailabilityId, cancellationToken);
+        if (availability != null)
+            await PackageLocks.AcquireAsync(_db, $"teacher-booking:{availability.TeacherId}", cancellationToken);
+
+        var today = PlatformTime.ToPlatformDate(DateTime.UtcNow);
         var replacement = new CourseSchedule
         {
             EnrollmentId = source.EnrollmentId,
@@ -37,8 +49,20 @@ public class ReplacementScheduleService : IReplacementScheduleService
             CreatedAt = DateTime.UtcNow,
         };
 
+        if (studyEnd.HasValue && (availability == null
+            || PlatformTime.ToUtc(replacement.Date, availability.TimeSlot.StartTime).AddMinutes(replacement.DurationMinutes) > studyEnd))
+            throw new InvalidOperationException("The session must finish within the package study period.");
+
+        var occupied = await _db.CourseSchedules.AnyAsync(x => x.Id != source.Id && x.Date == replacement.Date
+            && x.TeacherAvailabilityId == selectedAvailabilityId
+            && (x.Status == ScheduleStatus.Scheduled || x.Status == ScheduleStatus.InProgress), cancellationToken);
+        if (occupied)
+            throw new InvalidOperationException("The selected time is already booked.");
+
         _db.CourseSchedules.Add(replacement);
         await _db.SaveChangesAsync(cancellationToken);
+        if (transaction != null)
+            await transaction.CommitAsync(cancellationToken);
         return replacement;
     }
 
@@ -52,6 +76,9 @@ public class ReplacementScheduleService : IReplacementScheduleService
         string note,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = _db.Database.CurrentTransaction == null
+            ? await _db.Database.BeginTransactionAsync(cancellationToken) : null;
+        await PackageLocks.AcquireAsync(_db, $"teacher-booking:{teacherId}", cancellationToken);
         var slot = await _db.TeacherAvailabilities
             .Include(a => a.TimeSlot)
             .FirstOrDefaultAsync(a => a.Id == teacherAvailabilityId, cancellationToken);
@@ -72,6 +99,9 @@ public class ReplacementScheduleService : IReplacementScheduleService
         original.CancellationReason = reason;
         original.PolicyCaseId = policyCaseId ?? original.PolicyCaseId;
 
-        return await CreateAsync(original, note, date, slot.Id, slot.TimeSlot.ResolveDurationMinutes(), cancellationToken);
+        var replacement = await CreateAsync(original, note, date, slot.Id, slot.TimeSlot.ResolveDurationMinutes(), cancellationToken);
+        if (transaction != null)
+            await transaction.CommitAsync(cancellationToken);
+        return replacement;
     }
 }

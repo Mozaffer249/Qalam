@@ -51,10 +51,10 @@ public class PolicyContextBuilder : IPolicyContextBuilder
             .Select(ep => new
             {
                 ep.PaymentId,
-                ep.Payment.TotalAmount,
+                TotalAmount = enrollment.PackageSubscriptionId.HasValue ? enrollment.AmountDue : ep.Payment.TotalAmount,
                 ep.Payment.Currency,
                 Refunded = ep.Payment.Refunds
-                    .Where(r => r.Status == RefundStatus.Succeeded)
+                    .Where(r => r.Status == RefundStatus.Succeeded && (!enrollment.PackageSubscriptionId.HasValue || r.EnrollmentId == enrollmentId))
                     .Sum(r => (decimal?)r.Amount) ?? 0m
             })
             .ToListAsync(cancellationToken);

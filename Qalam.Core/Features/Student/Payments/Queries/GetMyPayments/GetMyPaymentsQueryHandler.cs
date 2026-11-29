@@ -45,6 +45,7 @@ public class GetMyPaymentsQueryHandler : ResponseHandler,
 
     internal static StudentPaymentListItemDto MapListItem(Data.Entity.Payment.Payment payment)
     {
+        var packageItem = payment.PaymentItems.FirstOrDefault(i => i.ItemType == PaymentItemType.PackageSubscription);
         var enrollmentItem = payment.PaymentItems
             .FirstOrDefault(i => i.ItemType == PaymentItemType.CourseEnrollment);
         var paidAt = payment.EnrollmentPayments
@@ -58,9 +59,13 @@ public class GetMyPaymentsQueryHandler : ResponseHandler,
             .Where(r => r.Status == RefundStatus.Succeeded)
             .Sum(r => r.Amount);
 
+        if (packageItem != null && payment.FailureMessage == "PACKAGE_UNFULFILLED")
+            refunded = payment.TotalAmount;
+
         return new StudentPaymentListItemDto
         {
             PaymentId = payment.Id,
+            PackageSubscriptionId = packageItem?.ReferenceId,
             Status = payment.Status,
             TotalAmount = payment.TotalAmount,
             Currency = payment.Currency,

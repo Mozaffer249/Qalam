@@ -1,3 +1,8 @@
+using Microsoft.EntityFrameworkCore;
+using Qalam.Data.Entity.Packages;
+using Qalam.Infrastructure.context;
+using Qalam.Infrastructure.Repositories;
+using Qalam.Service.Packages;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -23,6 +28,8 @@ public class PaymentIntentService : IPaymentIntentService
     private readonly PaymentSettings _settings;
     private readonly IConfiguration _configuration;
     private readonly ILogger<PaymentIntentService> _logger;
+    private readonly ApplicationDBContext? _db;
+    private readonly PackageSubscriptionService? _packages;
 
     public PaymentIntentService(
         IEnrollmentParticipantRepository participantRepository,
@@ -33,7 +40,7 @@ public class PaymentIntentService : IPaymentIntentService
         IPaymentTransactionEventService events,
         IOptions<PaymentSettings> settings,
         IConfiguration configuration,
-        ILogger<PaymentIntentService> logger)
+        ILogger<PaymentIntentService> logger, ApplicationDBContext? db = null, PackageSubscriptionService? packages = null)
     {
         _participantRepository = participantRepository;
         _paymentRepository = paymentRepository;
@@ -44,6 +51,8 @@ public class PaymentIntentService : IPaymentIntentService
         _settings = settings.Value;
         _configuration = configuration;
         _logger = logger;
+        _db = db;
+        _packages = packages;
     }
 
     public async Task<PaymentIntentServiceResult> CreateAsync(
@@ -72,6 +81,8 @@ public class PaymentIntentService : IPaymentIntentService
             return PaymentIntentServiceResult.Fail("NOT_FOUND", "Enrollment participant not found.");
 
         var enrollment = participant.Enrollment;
+        if (enrollment.PackageSubscriptionId.HasValue)
+            return PaymentIntentServiceResult.Fail("PackageNotPayable", "Use the package checkout.");
 
         if (enrollment.EnrollmentStatus != EnrollmentStatus.PendingPayment)
             return PaymentIntentServiceResult.Fail("INVALID_STATUS", "Only pending-payment enrollments can be paid.");
@@ -237,6 +248,61 @@ public class PaymentIntentService : IPaymentIntentService
                 error,
                 notes),
             cancellationToken);
+    }
+
+    public async Task<PaymentIntentServiceResult> CreatePackageAsync(int id, int userId, string? appReturnUrl,
+        CancellationToken cancellationToken = default)
+    {
+        var db = _db!;
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await PackageLocks.AcquireAsync(db, $"package-subscription:{id}", cancellationToken);
+        var row = await _packages!.LoadAsync(id, userId, cancellationToken);
+        if (PackageSubscriptionService.Status(row, DateTime.UtcNow) != PackageSubscriptionStatus.PendingPayment)
+            throw new PackageException("PackageNotPayable");
+        var offer = PackageSubscriptionService.ReadOffer(row);
+        if (offer.Price.FinalPrice <= 0)
+            throw new PackageException("PackageInvalidPaymentMethod");
+
+        IPaymentGateway gateway;
+        try
+        {
+            gateway = await _gatewayResolver.ResolveActiveAsync(cancellationToken);
+        }
+        catch (InvalidOperationException)
+        {
+            throw new PackageException("PackagePaymentUnavailable");
+        }
+        if (gateway.ProviderName == MockPaymentGateway.Name)
+            throw new PackageException("PackageUseMock");
+
+        var mode = await ResolveEffectiveClientModeAsync(gateway, cancellationToken);
+        var payment = mode == PaymentClientMode.NativeSdk
+            ? await db.Payments.Where(x => x.Status == PaymentStatus.Pending && x.PaymentProvider == gateway.ProviderName
+                && x.PaymentItems.Any(i => i.ItemType == PaymentItemType.PackageSubscription && i.ReferenceId == id))
+                .OrderByDescending(x => x.Id).FirstOrDefaultAsync(cancellationToken)
+            : null;
+        var reused = payment != null;
+        payment ??= PackageSettlementService.CreatePayment(row, offer, gateway.ProviderName);
+        if (!reused)
+            await _paymentRepository.AddAsync(payment);
+
+        Task Record(PaymentTransactionEventType type, PaymentTransactionEventResult result, string? error, string? notes)
+            => _events.RecordAsync(new PaymentTransactionEventRequest
+            {
+                PaymentId = payment.Id, PaymentProvider = gateway.ProviderName, Source = PaymentTransactionEventSource.Intent,
+                EventType = type, Result = result, StatusAfter = payment.Status, Amount = payment.TotalAmount,
+                Currency = payment.Currency, ProviderPaymentId = payment.ProviderTransactionId,
+                ProviderInvoiceId = payment.ProviderInvoiceId, ErrorMessage = error,
+                Notes = $"package_subscription:{id} {notes}".TrimEnd()
+            }, cancellationToken);
+        await Record(reused ? PaymentTransactionEventType.IntentReused : PaymentTransactionEventType.IntentCreated,
+            PaymentTransactionEventResult.Success, null, null);
+
+        var result = await StartCheckoutAsync(gateway, payment, payment.ProviderTransactionId!, offer.NameEn,
+            new() { ["paymentId"] = payment.Id.ToString(), ["packageSubscriptionId"] = id.ToString() },
+            mode, appReturnUrl, Record, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return result;
     }
 
     public async Task<PaymentIntentServiceResult> CreateWalletTopUpAsync(

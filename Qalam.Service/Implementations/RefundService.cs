@@ -3,6 +3,9 @@ using Qalam.Data.Entity.Common.Enums;
 using Qalam.Data.Entity.Payment;
 using Qalam.Data.Helpers;
 using Qalam.Infrastructure.Abstracts;
+using Qalam.Infrastructure.context;
+using Qalam.Infrastructure.Repositories;
+using Microsoft.EntityFrameworkCore;
 using Qalam.Service.Abstracts;
 using Qalam.Service.Payments;
 
@@ -16,6 +19,7 @@ public class RefundService : IRefundService
     private readonly IPaymentTransactionEventService _events;
     private readonly IStudentWalletService _wallet;
     private readonly IAuditService? _audit;
+    private readonly ApplicationDBContext? _db;
 
     public RefundService(
         IRefundRepository refunds,
@@ -23,7 +27,7 @@ public class RefundService : IRefundService
         IPaymentGatewayResolver gatewayResolver,
         IPaymentTransactionEventService events,
         IStudentWalletService wallet,
-        IAuditService? audit = null)
+        IAuditService? audit = null, ApplicationDBContext? db = null)
     {
         _refunds = refunds;
         _financeImpact = financeImpact;
@@ -31,6 +35,7 @@ public class RefundService : IRefundService
         _events = events;
         _wallet = wallet;
         _audit = audit;
+        _db = db;
     }
 
     public async Task<Refund> IssueRefundAsync(
@@ -61,6 +66,15 @@ public class RefundService : IRefundService
         var alreadyRefunded = payment.Refunds
             .Where(r => r.Status == RefundStatus.Succeeded)
             .Sum(r => r.Amount);
+        var packagePayment = IsPackagePayment(payment);
+        await using var transaction = packagePayment && _db!.Database.CurrentTransaction == null
+            ? await _db.Database.BeginTransactionAsync(cancellationToken) : null;
+        if (packagePayment)
+        {
+            await ValidatePackageRefundAsync(payment, enrollmentId, amount, null, cancellationToken);
+            alreadyRefunded = await GetPackagePaymentRefundedAsync(payment.Id, cancellationToken);
+        }
+
         var remaining = payment.TotalAmount - alreadyRefunded;
         if (amount > remaining + 0.001m)
             throw new InvalidOperationException(
@@ -105,11 +119,17 @@ public class RefundService : IRefundService
 
         // Gated refunds move no money until an admin approves them.
         if (requiresApproval)
+        {
+            if (transaction != null)
+                await transaction.CommitAsync(cancellationToken);
             return refund;
+        }
 
         await SettleRefundAsync(
             refund, payment, enrollmentId, alreadyRefunded,
             complaintId, courseScheduleId, policy, cancellationToken);
+        if (transaction != null)
+            await transaction.CommitAsync(cancellationToken);
         return refund;
     }
 
@@ -130,6 +150,18 @@ public class RefundService : IRefundService
             .Where(r => r.Status == RefundStatus.Succeeded && r.Id != refund.Id)
             .Sum(r => r.Amount);
 
+        var packagePayment = IsPackagePayment(payment);
+        await using var transaction = packagePayment && _db!.Database.CurrentTransaction == null
+            ? await _db.Database.BeginTransactionAsync(cancellationToken) : null;
+        if (packagePayment)
+        {
+            await ValidatePackageRefundAsync(payment, refund.EnrollmentId, refund.Amount, refund.Id, cancellationToken);
+            await _db!.Entry(refund).ReloadAsync(cancellationToken);
+            if (refund.Status != RefundStatus.RequiresApproval)
+                throw new InvalidOperationException("Only refunds awaiting approval can be approved.");
+            alreadyRefunded = await GetPackagePaymentRefundedAsync(payment.Id, cancellationToken);
+        }
+
         // Reset to Pending so SettleRefundAsync can drive it to its terminal state.
         refund.Status = RefundStatus.Pending;
         if (approvedByUserId > 0)
@@ -142,6 +174,8 @@ public class RefundService : IRefundService
         await AuditAsync(
             "Refund.Approved", approvedByUserId, refund,
             $"{{\"statusBefore\":\"RequiresApproval\",\"statusAfter\":\"{refund.Status}\",\"amount\":{refund.Amount},\"currency\":\"{refund.Currency}\",\"destination\":\"{refund.Destination}\"}}");
+        if (transaction != null)
+            await transaction.CommitAsync(cancellationToken);
         return refund;
     }
 
@@ -267,12 +301,23 @@ public class RefundService : IRefundService
                     ep.Status = PaymentStatus.Refunded;
             }
 
+            var paidForEnrollment = payment.TotalAmount;
+            var fullEnrollmentRefund = isFullRefund;
+            if (IsPackagePayment(payment))
+            {
+                paidForEnrollment = await _db!.Enrollments.AsNoTracking()
+                    .Where(e => e.Id == enrollmentId).Select(e => e.AmountDue).SingleAsync(cancellationToken);
+                var priorForEnrollment = await _db.Refunds.AsNoTracking().Where(r => r.PaymentId == payment.Id
+                        && r.EnrollmentId == enrollmentId && r.Id != refund.Id && r.Status == RefundStatus.Succeeded)
+                    .SumAsync(r => (decimal?)r.Amount, cancellationToken) ?? 0m;
+                fullEnrollmentRefund = priorForEnrollment + refund.Amount >= paidForEnrollment - 0.001m;
+            }
             var voidedAmount = policy == null
                 ? await VoidTeacherEarningsForRefundAsync(
                     enrollmentId,
                     refund.Amount,
-                    payment.TotalAmount,
-                    isFullRefund,
+                    paidForEnrollment,
+                    fullEnrollmentRefund,
                     cancellationToken)
                 : 0m;
 
@@ -318,6 +363,34 @@ public class RefundService : IRefundService
             Notes = refund.ProviderRefundId,
             ErrorMessage = refund.Status == RefundStatus.Succeeded ? null : "gateway_refund_pending_or_failed"
         }, cancellationToken);
+    }
+
+    private static bool IsPackagePayment(Payment payment)
+        => payment.PaymentItems.Any(x => x.ItemType == PaymentItemType.PackageSubscription);
+
+    private async Task ValidatePackageRefundAsync(Payment payment, int enrollmentId, decimal amount,
+        int? refundId, CancellationToken ct)
+    {
+        await PackageLocks.AcquireAsync(_db!, $"package-refund:{payment.Id}", ct);
+        if (amount > await GetPackageRemainingAsync(payment, enrollmentId, refundId, ct))
+            throw new InvalidOperationException("Refund exceeds the remaining payment for this course.");
+    }
+
+    private async Task<decimal> GetPackagePaymentRefundedAsync(int paymentId, CancellationToken ct)
+        => await _db!.Refunds.AsNoTracking().Where(x => x.PaymentId == paymentId && x.Status == RefundStatus.Succeeded)
+            .SumAsync(x => (decimal?)x.Amount, ct) ?? 0m;
+
+    private async Task<decimal> GetPackageRemainingAsync(Payment payment, int enrollmentId, int? refundId, CancellationToken ct)
+    {
+        var subscriptionId = payment.PaymentItems.Single(x => x.ItemType == PaymentItemType.PackageSubscription).ReferenceId;
+        var allocation = await _db!.Enrollments.AsNoTracking().Where(x => x.Id == enrollmentId
+            && x.PackageSubscriptionId == subscriptionId && x.PackageSubscription!.ActivatedPaymentId == payment.Id)
+            .Select(x => (decimal?)x.AmountDue).SingleOrDefaultAsync(ct) ?? 0m;
+        var committed = await _db.Refunds.AsNoTracking().Where(x => x.PaymentId == payment.Id
+            && x.EnrollmentId == enrollmentId && x.Id != refundId
+            && (x.Status == RefundStatus.Succeeded || x.Status == RefundStatus.Pending || x.Status == RefundStatus.RequiresApproval))
+            .SumAsync(x => (decimal?)x.Amount, ct) ?? 0m;
+        return allocation - committed;
     }
 
     private async Task<(RefundStatus Status, string? ProviderRefundId)> RefundThroughGatewayAsync(
@@ -392,7 +465,9 @@ public class RefundService : IRefundService
             var alreadyRefunded = payment.Refunds
                 .Where(r => r.Status == RefundStatus.Succeeded)
                 .Sum(r => r.Amount);
-            var remaining = payment.TotalAmount - alreadyRefunded;
+            var remaining = IsPackagePayment(payment)
+                ? await GetPackageRemainingAsync(payment, enrollmentId, null, cancellationToken)
+                : payment.TotalAmount - alreadyRefunded;
             if (remaining <= 0)
                 continue;
 

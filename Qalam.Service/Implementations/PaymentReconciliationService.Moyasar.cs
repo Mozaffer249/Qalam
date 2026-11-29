@@ -197,12 +197,14 @@ public partial class PaymentReconciliationService
             return;
         }
 
-        if (local.Status == PaymentStatus.Pending
+        var unsettledPackage = local.Status is PaymentStatus.Failed or PaymentStatus.Cancelled
+            && local.PaymentItems.Any(x => x.ItemType == PaymentItemType.PackageSubscription);
+        if ((local.Status == PaymentStatus.Pending || unsettledPackage)
             && (remote.MappedStatus == PaymentStatus.Succeeded || MoyasarStatusMapper.IsPaid(remote.Status)))
         {
             var confirmRef = !string.IsNullOrWhiteSpace(remote.Id) ? remote.Id : remote.InvoiceId;
             var outcome = await _confirmation.ConfirmFromGatewayAsync(confirmRef!, cancellationToken);
-            if (outcome.Succeeded)
+            if (outcome.Succeeded || outcome.ErrorCode == "PackagePaymentReversed")
             {
                 run.RepairedCount++;
                 await RecordReconEventAsync(

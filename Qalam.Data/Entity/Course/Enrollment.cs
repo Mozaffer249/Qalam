@@ -10,6 +10,9 @@ namespace Qalam.Data.Entity.Course;
 /// </summary>
 public class Enrollment : AuditableEntity
 {
+    public int? PackageSubscriptionId { get; set; }
+    public Packages.PackageSubscription? PackageSubscription { get; set; }
+
     public int Id { get; set; }
 
     /// <summary>

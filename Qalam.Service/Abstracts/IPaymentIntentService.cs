@@ -14,6 +14,9 @@ public interface IPaymentIntentService
         string? appReturnUrl = null,
         CancellationToken cancellationToken = default);
 
+    Task<PaymentIntentServiceResult> CreatePackageAsync(int id, int userId, string? appReturnUrl,
+        CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Creates a Pending wallet top-up payment against the active gateway. Confirmation
     /// (client confirm, webhook, reconciliation) credits the wallet.

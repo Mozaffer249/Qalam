@@ -37,6 +37,8 @@ public class CreateIapIntentCommandHandler : ResponseHandler,
             return NotFound<IapIntentResponseDto>("Enrollment participant not found.");
 
         var enrollment = participant.Enrollment;
+        if (enrollment.PackageSubscriptionId.HasValue)
+            return BadRequest<IapIntentResponseDto>("Use the package checkout.");
 
         // Ownership: only the enrollment payer may initiate IAP
         if (enrollment.OwnerUserId != request.UserId && enrollment.PaidByUserId != request.UserId)

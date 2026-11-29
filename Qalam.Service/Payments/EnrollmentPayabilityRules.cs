@@ -9,6 +9,9 @@ public static class EnrollmentPayabilityRules
     /// <summary>Returns an error message, or null when <paramref name="userId"/> may pay now.</summary>
     public static string? Validate(Enrollment enrollment, int userId, DateTime nowUtc)
     {
+        if (enrollment.PackageSubscriptionId.HasValue)
+            return "Use the package checkout.";
+
         if (enrollment.EnrollmentStatus != EnrollmentStatus.PendingPayment)
             return "Only pending-payment enrollments can be paid.";
 

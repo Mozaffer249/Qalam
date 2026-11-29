@@ -62,6 +62,22 @@ public class RescheduleMySessionCommandHandler : ResponseHandler,
         var transaction = await _scheduleRepository.BeginTransactionAsync();
         try
         {
+            await _scheduleRepository.AcquireTeacherBookingLockAsync(teacher.Id, cancellationToken);
+            var studyEnd = await _scheduleRepository.GetPackageStudyEndAsync(schedule.EnrollmentId, cancellationToken);
+            var newStart = Qalam.Data.Helpers.PlatformTime.ToUtc(request.NewDate, availability.TimeSlot.StartTime);
+            if (studyEnd.HasValue && newStart.AddMinutes(duration > 0 ? duration : schedule.DurationMinutes) > studyEnd)
+            {
+                await _scheduleRepository.RollBackAsync();
+                return BadRequest<RescheduleMySessionResultDto>("The session must finish within the package study period.");
+            }
+            var booked = await _scheduleRepository.GetScheduledSlotsAsync(request.NewDate, request.NewDate,
+                [request.TeacherAvailabilityId], cancellationToken);
+            if ((request.NewDate != schedule.Date || request.TeacherAvailabilityId != schedule.TeacherAvailabilityId)
+                && booked.Contains((request.NewDate, request.TeacherAvailabilityId)))
+            {
+                await _scheduleRepository.RollBackAsync();
+                return Conflict<RescheduleMySessionResultDto>("The selected time is already booked.");
+            }
             schedule.Status = ScheduleStatus.Rescheduled;
 
             var replacement = new CourseSchedule

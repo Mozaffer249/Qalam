@@ -1,3 +1,4 @@
+using Qalam.Service.Packages;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -52,6 +53,7 @@ public class EnrollmentExpirationService : BackgroundService
         using var scope = _scopeFactory.CreateScope();
         var enrollmentRepo = scope.ServiceProvider.GetRequiredService<IEnrollmentRepository>();
 
+        await scope.ServiceProvider.GetRequiredService<PackageSubscriptionService>().ExpireAsync(ct);
         var now = DateTime.UtcNow;
 
         var expired = await enrollmentRepo.GetExpiredPendingPaymentAsync(now, ct);

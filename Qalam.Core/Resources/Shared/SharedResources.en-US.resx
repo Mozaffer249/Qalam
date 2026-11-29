@@ -79,4 +79,23 @@
   <data name="EmailBelongsToExistingAccount" xml:space="preserve">
     <value>This email belongs to an existing account. Sign in with that account's phone number to add student access.</value>
   </data>
+  <data name="PackageNotFound" xml:space="preserve"><value>Package not found.</value></data>
+  <data name="PackageSubscriptionNotFound" xml:space="preserve"><value>Subscription not found.</value></data>
+  <data name="PackageChanged" xml:space="preserve"><value>The package has changed. Refresh and try again.</value></data>
+  <data name="PackageUnavailable" xml:space="preserve"><value>This package is currently unavailable.</value></data>
+  <data name="PackageCourseIneligible" xml:space="preserve"><value>An assigned course is no longer eligible for this package.</value></data>
+  <data name="PackageLearnerForbidden" xml:space="preserve"><value>Select a learner on your account.</value></data>
+  <data name="PackageInvalidGroup" xml:space="preserve"><value>Check the selected learners against the group course capacity.</value></data>
+  <data name="PackageInvalidCourses" xml:space="preserve"><value>Select session times for every assigned course.</value></data>
+  <data name="PackageInvalidSlots" xml:space="preserve"><value>A selected session is unavailable, overlaps another session, or falls outside the study period.</value></data>
+  <data name="PackageDuplicate" xml:space="preserve"><value>A selected learner already has this package.</value></data>
+  <data name="PackageCheckoutKeyUsed" xml:space="preserve"><value>This checkout was already submitted with different selections.</value></data>
+  <data name="PackageNotPayable" xml:space="preserve"><value>This subscription is no longer awaiting payment.</value></data>
+  <data name="PackageWalletInsufficient" xml:space="preserve"><value>Your wallet balance is insufficient.</value></data>
+  <data name="PackageInvalidPaymentMethod" xml:space="preserve"><value>Select an available payment method.</value></data>
+  <data name="PackageUseMock" xml:space="preserve"><value>Use the test payment option in this environment.</value></data>
+  <data name="PackagePaymentUnavailable" xml:space="preserve"><value>Checkout could not start. Please try again.</value></data>
+  <data name="PackageInvalidDefinition" xml:space="preserve"><value>Check the package details, dates, price, and courses.</value></data>
+  <data name="PackagePaymentReversed" xml:space="preserve"><value>The payment was returned to your wallet.</value></data>
+  <data name="PackagePaymentMismatch" xml:space="preserve"><value>The payment does not match the package total.</value></data>
 </root>

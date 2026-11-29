@@ -20,7 +20,7 @@ public static class PaymentAppReturnUrlHelper
         }
         else
         {
-            allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+            allowedOrigins = configuration.GetSection("Cors:AllowedOrigins")?.Get<string[]>()
                 ?? [];
         }
 

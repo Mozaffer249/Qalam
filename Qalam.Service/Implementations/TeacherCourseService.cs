@@ -273,6 +273,8 @@ public class TeacherCourseService : ITeacherCourseService
         if (teacher.Status != TeacherStatus.Active)
             throw new InvalidOperationException("Teacher account is not active.");
 
+        await using var transaction = await _courseRepository.BeginTransactionAsync();
+        await _courseRepository.AcquireTeacherBookingLockAsync(teacher.Id, cancellationToken);
         var course = await _courseRepository.GetByIdAsync(courseId);
         if (course == null || course.TeacherId != teacher.Id)
             return null;
@@ -346,6 +348,7 @@ public class TeacherCourseService : ITeacherCourseService
         await _courseRepository.UpdateAsync(course);
         await _courseRepository.SaveChangesAsync();
 
+        await transaction.CommitAsync(cancellationToken);
         var withDetails = await _courseRepository.GetByIdWithDetailsAsync(course.Id);
         return await EnrichWithTeacherMarketAsync(
             userId,
@@ -406,6 +409,8 @@ public class TeacherCourseService : ITeacherCourseService
         CancellationToken cancellationToken = default)
     {
         var teacher = await RequireActiveTeacherAsync(userId);
+        await using var transaction = await _courseRepository.BeginTransactionAsync();
+        await _courseRepository.AcquireTeacherBookingLockAsync(teacher.Id, cancellationToken);
         var course = await GetOwnedCourseAsync(teacher.Id, courseId);
         if (course == null)
             return null;
@@ -419,6 +424,7 @@ public class TeacherCourseService : ITeacherCourseService
         await _courseRepository.UpdateAsync(course);
         await _courseRepository.SaveChangesAsync();
 
+        await transaction.CommitAsync(cancellationToken);
         var withDetails = await _courseRepository.GetByIdWithDetailsAsync(course.Id);
         return await EnrichWithTeacherMarketAsync(
             userId,
@@ -533,6 +539,8 @@ public class TeacherCourseService : ITeacherCourseService
     {
         var teacher = await RequireActiveTeacherAsync(userId);
 
+        await using var transaction = await _courseRepository.BeginTransactionAsync();
+        await _courseRepository.AcquireTeacherBookingLockAsync(teacher.Id, cancellationToken);
         var course = await _courseRepository.GetByIdWithDetailsAsync(courseId);
         if (course == null || course.TeacherId != teacher.Id)
             return null;
@@ -574,6 +582,7 @@ public class TeacherCourseService : ITeacherCourseService
 
         await _courseRepository.SaveChangesAsync();
 
+        await transaction.CommitAsync(cancellationToken);
         return CourseDtoMapper.MapToDetailDto(course).Sessions?.FirstOrDefault(s => s.Id == sessionId);
     }
 
@@ -585,24 +594,28 @@ public class TeacherCourseService : ITeacherCourseService
         if (teacher.Status != TeacherStatus.Active)
             throw new InvalidOperationException("Teacher account is not active.");
 
+        await using var transaction = await _courseRepository.BeginTransactionAsync();
+        await _courseRepository.AcquireTeacherBookingLockAsync(teacher.Id, cancellationToken);
         var course = await _courseRepository.GetByIdAsync(courseId);
         if (course == null || course.TeacherId != teacher.Id)
             return (false, "Course not found.");
 
         var hasEnrollments = await _courseRepository.HasEnrollmentsAsync(course.Id);
 
-        if (hasEnrollments)
+        if (hasEnrollments || await _courseRepository.HasPackageAssignmentsAsync(course.Id, cancellationToken))
         {
             course.IsActive = false;
             course.Status = CourseStatus.Paused;
             course.UpdatedAt = DateTime.UtcNow;
             await _courseRepository.UpdateAsync(course);
             await _courseRepository.SaveChangesAsync();
-            return (true, "Course deactivated (has enrollments).");
+            await transaction.CommitAsync(cancellationToken);
+            return (true, hasEnrollments ? "Course deactivated (has enrollments)." : "Course deactivated (assigned to a package).");
         }
 
         await _courseRepository.DeleteAsync(course);
         await _courseRepository.SaveChangesAsync();
+        await transaction.CommitAsync(cancellationToken);
         return (true, "Course deleted.");
     }
 

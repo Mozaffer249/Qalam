@@ -200,7 +200,7 @@ public class GetMyEnrollmentByIdQueryHandler : ResponseHandler,
         var pendingParticipant = enrollment.Participants
             .FirstOrDefault(p => p.PaymentStatus == PaymentStatus.Pending);
 
-        dto.CanPay = isOwner
+        dto.CanPay = isOwner && !enrollment.PackageSubscriptionId.HasValue
                      && enrollment.EnrollmentStatus == EnrollmentStatus.PendingPayment
                      && deadlineOk
                      && !alreadyPaid

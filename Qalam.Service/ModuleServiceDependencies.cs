@@ -1,3 +1,4 @@
+using Qalam.Service.Packages;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Qalam.Infrastructure.Abstracts;
@@ -190,6 +191,10 @@ namespace Qalam.Service
             services.AddTransient<ILrsDispatchService, LrsDispatchService>();
 
             // Pricing
+            services.AddScoped<PackageCatalogService>();
+            services.AddScoped<PackageBookingService>();
+            services.AddScoped<PackageSubscriptionService>();
+            services.AddScoped<PackageSettlementService>();
             services.AddTransient<IPricingEngine, PricingEngine>();
             services.AddTransient<IStudentCoursePriceResolver, StudentCoursePriceResolver>();
             services.AddTransient<IFreeSessionPolicyService, FreeSessionPolicyService>();

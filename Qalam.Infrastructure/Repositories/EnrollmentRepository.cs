@@ -55,6 +55,7 @@ public class EnrollmentRepository : GenericRepositoryAsync<Enrollment>, IEnrollm
     {
         return await _context.Enrollments
             .Where(e => e.EnrollmentStatus == EnrollmentStatus.PendingPayment
+                     && e.PackageSubscriptionId == null
                      && e.PaymentDeadline != null
                      && e.PaymentDeadline < now)
             .Include(e => e.Participants)

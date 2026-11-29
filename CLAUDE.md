@@ -290,4 +290,5 @@ Full rules: [BUSINESS_LOGIC.md](BUSINESS_LOGIC.md)
 | Deployment | [DEPLOYMENT.md](DEPLOYMENT.md) |
 | Agent quick-start | [AGENTS.md](AGENTS.md) |
 | Enrollment flow | [ENROLLMENT_FLOW.md](ENROLLMENT_FLOW.md) |
+| Packages and discounts | [docs/PACKAGES-AND-DISCOUNTS.md](docs/PACKAGES-AND-DISCOUNTS.md) |
 | Operations | [docs/OPERATIONS_RUNBOOK.md](docs/OPERATIONS_RUNBOOK.md) |

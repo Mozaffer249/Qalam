@@ -28,7 +28,7 @@ public class PaymentSettings
 
     public WalletSettings Wallet { get; set; } = new();
 
-    public AppleIapSettings AppleIap { get; set; } = new();
+    public AppleIapValidationSettings AppleIap { get; set; } = new();
 }
 
 public class WalletSettings
@@ -139,7 +139,7 @@ public class StripePaymentSettings
     public string CancelUrl { get; set; } = string.Empty;
 }
 
-public class AppleIapSettings
+public class AppleIapValidationSettings
 {
     public const string ProviderName = "AppleIap";
 

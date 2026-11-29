@@ -1,3 +1,4 @@
+using Qalam.Service.Packages;
 using Microsoft.Extensions.Logging;
 using Qalam.Data.DTOs.Payment;
 using Qalam.Data.Entity.Common.Enums;
@@ -26,6 +27,7 @@ public class PaymentConfirmationService : IPaymentConfirmationService
     private readonly IPolicyResolver? _policyResolver;
     private readonly ILrsDispatchService _lrsDispatch;
     private readonly ILogger<PaymentConfirmationService> _logger;
+    private readonly PackageSettlementService? _packageSettlement;
 
     public PaymentConfirmationService(
         IPaymentRepository paymentRepository,
@@ -41,9 +43,10 @@ public class PaymentConfirmationService : IPaymentConfirmationService
         IStudentWalletService walletService,
         ILrsDispatchService lrsDispatch,
         ILogger<PaymentConfirmationService> logger,
-        IPolicyResolver? policyResolver = null)
+        IPolicyResolver? policyResolver = null, PackageSettlementService? packageSettlement = null)
     {
         _policyResolver = policyResolver;
+        _packageSettlement = packageSettlement;
         _walletService = walletService;
         _paymentRepository = paymentRepository;
         _enrollmentRepository = enrollmentRepository;
@@ -100,7 +103,11 @@ public class PaymentConfirmationService : IPaymentConfirmationService
             return replay;
         }
 
-        if (payment.Status is PaymentStatus.Failed or PaymentStatus.Cancelled or PaymentStatus.Refunded)
+        var packageItem = payment.PaymentItems.SingleOrDefault(x => x.ItemType == PaymentItemType.PackageSubscription);
+        if (payment.Status == PaymentStatus.Refunded && packageItem != null && payment.FailureMessage == "PACKAGE_UNFULFILLED")
+            return PaymentConfirmationOutcome.Fail("PackagePaymentReversed", "The amount was returned to the wallet.");
+        if (payment.Status == PaymentStatus.Refunded || (packageItem == null
+            && payment.Status is PaymentStatus.Failed or PaymentStatus.Cancelled))
             return PaymentConfirmationOutcome.Fail(
                 "PAYMENT_NOT_PAYABLE",
                 $"Payment is {payment.Status}.");
@@ -160,7 +167,7 @@ public class PaymentConfirmationService : IPaymentConfirmationService
         if (remote.MappedStatus != PaymentStatus.Succeeded
             && !MoyasarStatusMapper.IsPaid(remote.Status))
         {
-            if (remote.MappedStatus == PaymentStatus.Failed)
+            if (packageItem == null && remote.MappedStatus == PaymentStatus.Failed)
             {
                 payment.Status = PaymentStatus.Failed;
                 payment.FailureMessage = Truncate(remote.Message, 500);
@@ -202,40 +209,18 @@ public class PaymentConfirmationService : IPaymentConfirmationService
             return PaymentConfirmationOutcome.Fail("PAYMENT_AMOUNT_MISMATCH", "PAYMENT_AMOUNT_MISMATCH");
         }
 
-        // Retain invoice id before promoting ProviderTransactionId to the real payment id.
-        if (!string.IsNullOrWhiteSpace(remote.InvoiceId)
-            && string.IsNullOrWhiteSpace(payment.ProviderInvoiceId))
+        PaymentConfirmationOutcome outcome;
+        if (packageItem != null)
         {
-            payment.ProviderInvoiceId = remote.InvoiceId;
+            outcome = await _packageSettlement!.ConfirmAsync(payment, packageItem.ReferenceId, cancellationToken,
+                verified => ApplyVerifiedPayment(verified, remote));
         }
-        else if (string.IsNullOrWhiteSpace(payment.ProviderInvoiceId)
-                 && !string.IsNullOrWhiteSpace(payment.ProviderTransactionId)
-                 && !string.IsNullOrWhiteSpace(remote.Id)
-                 && !remote.Id.Equals(payment.ProviderTransactionId, StringComparison.OrdinalIgnoreCase)
-                 && (string.IsNullOrWhiteSpace(remote.InvoiceId)
-                     || payment.ProviderTransactionId.Equals(remote.InvoiceId, StringComparison.OrdinalIgnoreCase)))
+        else
         {
-            // Current stored ref is the invoice; keep it when promoting to payment id.
-            payment.ProviderInvoiceId = payment.ProviderTransactionId;
+            ApplyVerifiedPayment(payment, remote);
+            await _paymentRepository.UpdateAsync(payment);
+            outcome = await ConfirmAsync(payment.Id, cancellationToken);
         }
-
-        // Promote invoice id → real payment id so refunds hit /payments/{id}.
-        // Hosted Fetch(invoice) maps nested paid payment → remote.Id is the payment id.
-        if (!string.IsNullOrWhiteSpace(remote.Id)
-            && !remote.Id.Equals(payment.ProviderTransactionId, StringComparison.OrdinalIgnoreCase)
-            && (string.IsNullOrWhiteSpace(remote.InvoiceId)
-                || !remote.Id.Equals(remote.InvoiceId, StringComparison.OrdinalIgnoreCase)))
-        {
-            payment.ProviderTransactionId = remote.Id;
-        }
-
-        payment.Status = PaymentStatus.Succeeded;
-        if (remote.FeeHalalas.HasValue)
-            payment.ProviderFee = MinorUnitConverter.FromHalalas(remote.FeeHalalas.Value);
-        payment.UpdatedAt = DateTime.UtcNow;
-        await _paymentRepository.UpdateAsync(payment);
-
-        var outcome = await ConfirmAsync(payment.Id, cancellationToken);
         await RecordConfirmEventAsync(
             payment,
             outcome.Succeeded
@@ -276,6 +261,41 @@ public class PaymentConfirmationService : IPaymentConfirmationService
         }
 
         return outcome;
+    }
+
+    private static void ApplyVerifiedPayment(Payment payment, GatewayPaymentDto remote)
+    {
+        // Retain invoice id before promoting ProviderTransactionId to the real payment id.
+        if (!string.IsNullOrWhiteSpace(remote.InvoiceId)
+            && string.IsNullOrWhiteSpace(payment.ProviderInvoiceId))
+        {
+            payment.ProviderInvoiceId = remote.InvoiceId;
+        }
+        else if (string.IsNullOrWhiteSpace(payment.ProviderInvoiceId)
+                 && !string.IsNullOrWhiteSpace(payment.ProviderTransactionId)
+                 && !string.IsNullOrWhiteSpace(remote.Id)
+                 && !remote.Id.Equals(payment.ProviderTransactionId, StringComparison.OrdinalIgnoreCase)
+                 && (string.IsNullOrWhiteSpace(remote.InvoiceId)
+                     || payment.ProviderTransactionId.Equals(remote.InvoiceId, StringComparison.OrdinalIgnoreCase)))
+        {
+            // Current stored ref is the invoice; keep it when promoting to payment id.
+            payment.ProviderInvoiceId = payment.ProviderTransactionId;
+        }
+
+        // Promote invoice id → real payment id so refunds hit /payments/{id}.
+        // Hosted Fetch(invoice) maps nested paid payment → remote.Id is the payment id.
+        if (!string.IsNullOrWhiteSpace(remote.Id)
+            && !remote.Id.Equals(payment.ProviderTransactionId, StringComparison.OrdinalIgnoreCase)
+            && (string.IsNullOrWhiteSpace(remote.InvoiceId)
+                || !remote.Id.Equals(remote.InvoiceId, StringComparison.OrdinalIgnoreCase)))
+        {
+            payment.ProviderTransactionId = remote.Id;
+        }
+
+        payment.Status = PaymentStatus.Succeeded;
+        if (remote.FeeHalalas.HasValue)
+            payment.ProviderFee = MinorUnitConverter.FromHalalas(remote.FeeHalalas.Value);
+        payment.UpdatedAt = DateTime.UtcNow;
     }
 
     private async Task RecordConfirmEventAsync(
@@ -416,6 +436,10 @@ public class PaymentConfirmationService : IPaymentConfirmationService
 
         if (payment.PaymentItems.Any(i => i.ItemType == PaymentItemType.WalletTopUp))
             return await ConfirmWalletTopUpAsync(payment, cancellationToken);
+
+        var package = payment.PaymentItems.SingleOrDefault(i => i.ItemType == PaymentItemType.PackageSubscription);
+        if (package != null)
+            return await _packageSettlement!.ConfirmAsync(payment, package.ReferenceId, cancellationToken);
 
         var enrollmentId = payment.PaymentItems
             .FirstOrDefault(i => i.ItemType == PaymentItemType.CourseEnrollment)
@@ -571,6 +595,7 @@ public class PaymentConfirmationService : IPaymentConfirmationService
                 ? enrollment.ApprovedByTeacherId
                 : enrollment.Course!.TeacherId;
 
+            await _scheduleRepository.AcquireTeacherBookingLockAsync(teacherId, cancellationToken);
             var blockedExceptions = await _teacherAvailabilityRepository.GetTeacherExceptionsAsync(
                 teacherId,
                 effectiveStart,

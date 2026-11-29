@@ -17,7 +17,7 @@ namespace Qalam.Service.Implementations;
 /// </summary>
 public class AppleIapValidator : IAppleIapValidator
 {
-    private readonly AppleIapSettings _settings;
+    private readonly AppleIapValidationSettings _settings;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<AppleIapValidator> _logger;
 

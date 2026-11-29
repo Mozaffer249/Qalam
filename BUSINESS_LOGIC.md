@@ -1534,6 +1534,16 @@ Implementation reference: `EnrollmentPricingRules.ResolvePayableAmount`, `Studen
 
 ---
 
+## Educational packages and discounts
+
+An education package assigns exactly one published, eligible, fixed course to each included subject, across any number of education domains. The admin sets the original SAR price, percentage discount, sale window, study period, and whether group courses are allowed. A student can select session times for the assigned courses. For a group course, the primary learner and any other participants must be owned by the payer.
+
+The backend freezes the assigned courses and prices when checkout starts. One payment activates all included enrollments, and each learner receives access through their own enrollment membership. Apply the package discount once and preserve the student's lifetime free-session credit. Existing payout rules apply to the included courses, and refunds on individual courses use their frozen allocations.
+
+See [Packages and discounts](docs/PACKAGES-AND-DISCOUNTS.md) for dates, statuses, payment reconciliation, and API details.
+
+---
+
 ## المصطلحات
 
 | المصطلح | الترجمة | الشرح |

@@ -5,6 +5,8 @@ namespace Qalam.Infrastructure.Abstracts;
 
 public interface ICourseScheduleRepository : IGenericRepositoryAsync<CourseSchedule>
 {
+    Task AcquireTeacherBookingLockAsync(int teacherId, CancellationToken ct);
+    Task<DateTime?> GetPackageStudyEndAsync(int enrollmentId, CancellationToken ct);
     /// <summary>
     /// Returns the (Date, TeacherAvailabilityId) pairs already booked (Status = Scheduled)
     /// within the given window for any of the supplied availability ids. Used at submit time

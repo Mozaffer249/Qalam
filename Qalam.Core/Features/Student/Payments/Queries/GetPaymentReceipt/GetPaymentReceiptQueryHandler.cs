@@ -36,6 +36,7 @@ public class GetPaymentReceiptQueryHandler : ResponseHandler,
 
     internal static StudentPaymentReceiptDto MapReceipt(Data.Entity.Payment.Payment payment)
     {
+        var packageItem = payment.PaymentItems.FirstOrDefault(i => i.ItemType == PaymentItemType.PackageSubscription);
         var enrollmentItem = payment.PaymentItems
             .FirstOrDefault(i => i.ItemType == PaymentItemType.CourseEnrollment);
         var enrollment = payment.EnrollmentPayments
@@ -65,9 +66,13 @@ public class GetPaymentReceiptQueryHandler : ResponseHandler,
             teacherName = $"{u.FirstName} {u.LastName}".Trim();
         }
 
+        if (packageItem != null && payment.FailureMessage == "PACKAGE_UNFULFILLED")
+            refunded = payment.TotalAmount;
+
         return new StudentPaymentReceiptDto
         {
             PaymentId = payment.Id,
+            PackageSubscriptionId = packageItem?.ReferenceId,
             Status = payment.Status,
             TotalAmount = payment.TotalAmount,
             Subtotal = payment.Subtotal,
@@ -78,13 +83,13 @@ public class GetPaymentReceiptQueryHandler : ResponseHandler,
             Description = enrollmentItem?.Description
                           ?? payment.PaymentItems.FirstOrDefault()?.Description
                           ?? $"Payment #{payment.Id}",
-            EnrollmentId = enrollmentItem?.ReferenceId ?? enrollment?.Id,
+            EnrollmentId = packageItem != null ? null : enrollmentItem?.ReferenceId ?? enrollment?.Id,
             Provider = payment.PaymentProvider,
             ProviderTransactionId = payment.ProviderTransactionId,
             InvoiceNumber = payment.InvoiceNumber,
             RefundedAmount = refunded,
-            CourseTitle = enrollment?.Course?.Title,
-            TeacherName = string.IsNullOrWhiteSpace(teacherName) ? null : teacherName,
+            CourseTitle = packageItem != null ? null : enrollment?.Course?.Title,
+            TeacherName = packageItem != null || string.IsNullOrWhiteSpace(teacherName) ? null : teacherName,
             Items = payment.PaymentItems.Select(i => new PaymentReceiptItemDto
             {
                 ItemType = i.ItemType.ToString(),

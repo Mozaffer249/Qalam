@@ -47,6 +47,11 @@ namespace Qalam.Data.AppMetaData
         public const string AdminRefundById = AdminRefunds + "/{id}";
         public const string AdminRefundApprove = AdminRefundById + "/Approve";
         public const string AdminRefundReject = AdminRefundById + "/Reject";
+        public const string AdminPackages = Rule + "Admin/Packages";
+        public const string StudentPackages = Rule + "Student/Packages";
+        public const string StudentPackageSubscriptions = Rule + "Student/PackageSubscriptions";
+        public const string StudentOpenSessionRequestTargetedEstimate = Rule + "Student/OpenSessionRequests/targeted-estimate";
+
         public const string AdminEnrollments = Rule + "Admin/Enrollments";
         public const string AdminEnrollmentById = AdminEnrollments + "/{id}";
         public const string AdminSessions = Rule + "Admin/Sessions";

@@ -68,6 +68,8 @@ public class ConfirmIapPaymentCommandHandler : ResponseHandler,
             return NotFound<PaymentResultDto>("Enrollment participant not found.");
 
         var enrollment = participant.Enrollment;
+        if (enrollment.PackageSubscriptionId.HasValue)
+            return BadRequest<PaymentResultDto>("Use the package checkout.");
 
         // ── 3. Verify the Apple transaction (skipped when IAP is disabled) ──
         if (_iapSettings.Enabled)

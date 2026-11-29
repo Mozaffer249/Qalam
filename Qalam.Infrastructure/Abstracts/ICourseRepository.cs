@@ -14,6 +14,8 @@ public interface ICourseRepository : IGenericRepositoryAsync<Course>
     /// Checks if a course has any enrollments (active or completed)
     /// </summary>
     Task<bool> HasEnrollmentsAsync(int courseId);
+    Task<bool> HasPackageAssignmentsAsync(int courseId, CancellationToken ct);
+    Task AcquireTeacherBookingLockAsync(int teacherId, CancellationToken ct);
     
     /// <summary>
     /// Gets courses for a specific teacher with filtering and pagination

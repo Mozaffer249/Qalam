@@ -375,6 +375,17 @@ public class CreateIndividualEnrollmentCommandHandler : ResponseHandler,
         var transaction = await _enrollmentRepository.BeginTransactionAsync();
         try
         {
+            if (isFree || applyFreeTrial)
+            {
+                await _scheduleRepository.AcquireTeacherBookingLockAsync(course.TeacherId, cancellationToken);
+                var committedSlots = await _scheduleRepository.GetScheduledSlotsAsync(
+                    resolvedStart, persistedEnd, selectedAvailabilityIds, cancellationToken);
+                if (calendarPairs.Any(committedSlots.Contains))
+                {
+                    await _enrollmentRepository.RollBackAsync();
+                    return Conflict<CreateIndividualEnrollmentResultDto>("A selected slot is no longer available.");
+                }
+            }
             await _enrollmentRepository.AddAsync(enrollment);
             await _enrollmentRepository.SaveChangesAsync();
 

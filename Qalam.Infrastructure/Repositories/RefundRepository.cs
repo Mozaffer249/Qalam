@@ -115,6 +115,7 @@ public class RefundRepository : IRefundRepository
         int paymentId,
         CancellationToken cancellationToken = default) =>
         _context.Payments
+            .Include(p => p.PaymentItems)
             .Include(p => p.Refunds)
             .FirstOrDefaultAsync(p => p.Id == paymentId, cancellationToken);
 

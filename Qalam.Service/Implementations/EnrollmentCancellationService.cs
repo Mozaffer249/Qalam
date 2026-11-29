@@ -38,7 +38,7 @@ public class EnrollmentCancellationService : IEnrollmentCancellationService
 
         return bundle.Enrollment.EnrollmentStatus switch
         {
-            EnrollmentStatus.PendingPayment => new PolicyPreviewDto
+            EnrollmentStatus.PendingPayment when !bundle.Enrollment.PackageSubscriptionId.HasValue => new PolicyPreviewDto
             {
                 Allowed = true,
                 Kind = PolicyCaseKind.BeforeFirstSessionCancel.ToString(),
@@ -87,6 +87,9 @@ public class EnrollmentCancellationService : IEnrollmentCancellationService
 
         if (enrollment.EnrollmentStatus == EnrollmentStatus.PendingPayment)
         {
+            if (enrollment.PackageSubscriptionId.HasValue)
+                throw new InvalidOperationException("Cancel the package checkout from your subscriptions.");
+
             foreach (var schedule in enrollment.CourseSchedules
                          .Where(s => s.Status is ScheduleStatus.Scheduled or ScheduleStatus.InProgress))
             {

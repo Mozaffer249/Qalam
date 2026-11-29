@@ -51,12 +51,20 @@ public class CourseRepository : GenericRepositoryAsync<Course>, ICourseRepositor
             .FirstOrDefaultAsync(c => c.Id == courseId);
     }
 
+    public Task AcquireTeacherBookingLockAsync(int teacherId, CancellationToken ct)
+        => PackageLocks.AcquireAsync(_context, $"teacher-booking:{teacherId}", ct);
+
+    public async Task<bool> HasPackageAssignmentsAsync(int courseId, CancellationToken ct)
+        => await _context.EducationPackageItems.AnyAsync(x => x.CourseId == courseId, ct)
+            || await _context.Enrollments.AnyAsync(x => x.CourseId == courseId && x.PackageSubscriptionId.HasValue, ct);
+
     public async Task<bool> HasEnrollmentsAsync(int courseId)
     {
         return await _context.Set<Enrollment>()
             .AnyAsync(e => e.CourseId == courseId &&
                           (e.EnrollmentStatus == EnrollmentStatus.Active ||
-                           e.EnrollmentStatus == EnrollmentStatus.Completed));
+                           e.EnrollmentStatus == EnrollmentStatus.Completed
+                           || (e.PackageSubscriptionId.HasValue && e.EnrollmentStatus == EnrollmentStatus.PendingPayment)));
     }
 
     public IQueryable<Course> GetTeacherCoursesQueryable(int teacherId)
