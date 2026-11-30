@@ -48,6 +48,11 @@ public class AppleIapService : IAppleIapService
 
     public string CreateTransactionToken(IapTokenClaims claims)
     {
+        if (string.IsNullOrWhiteSpace(_settings.TokenSigningSecret) || _settings.TokenSigningSecret.Length < 32)
+            throw new InvalidOperationException(
+                "AppleIapSettings__TokenSigningSecret is not configured or is shorter than 32 characters. " +
+                "Generate a value with `openssl rand -base64 32` and set it in the target environment.");
+
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.TokenSigningSecret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
