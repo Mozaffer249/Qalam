@@ -60,6 +60,15 @@ public class AppleIapSettings
     /// </summary>
     public string TiersRaw { get; set; } = "10,15,20,25,30,40,50,60,75,100,125,150,200,250,300,400,500";
 
+    /// <summary>
+    /// Staging-only dev bypass. When true (and <see cref="UseSandbox"/> is true), the
+    /// confirm handler trusts the signed intent-token claims in lieu of calling Apple's
+    /// App Store Server API. Lets Flutter development continue end-to-end while Apple's
+    /// Paid Applications Agreement is pending. Hard-rejected at startup when
+    /// <see cref="UseSandbox"/> is false — production will not boot with this flag on.
+    /// </summary>
+    public bool TrustIntentTokenInSandbox { get; set; }
+
     private int[]? _tiers;
 
     public int[] Tiers => _tiers ??= TiersRaw

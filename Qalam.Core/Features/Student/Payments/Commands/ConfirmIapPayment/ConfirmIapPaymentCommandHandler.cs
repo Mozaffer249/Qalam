@@ -85,6 +85,19 @@ public class ConfirmIapPaymentCommandHandler : ResponseHandler,
         {
             var info = await _iap.VerifyTransactionAsync(dto.TransactionId, cancellationToken);
 
+            if (info == null && _iapSettings.TrustIntentTokenInSandbox && _iapSettings.UseSandbox)
+            {
+                info = new AppleTransactionInfo
+                {
+                    BundleId = _iapSettings.BundleId,
+                    ProductId = claims.ProductId,
+                    ApplicationUsername = dto.TransactionToken,
+                    Environment = "Sandbox",
+                    PurchaseDateMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    TransactionId = dto.TransactionId,
+                };
+            }
+
             if (info == null)
                 return BadRequest<PaymentResultDto>(
                     "Apple transaction verification failed. Please contact support.");

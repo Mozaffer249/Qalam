@@ -182,6 +182,16 @@ namespace Qalam.Service
             // Apple IAP
             services.Configure<Qalam.Data.Helpers.AppleIapSettings>(
                 configuration.GetSection(Qalam.Data.Helpers.AppleIapSettings.SectionName));
+            var iapBootCheck = configuration
+                .GetSection(Qalam.Data.Helpers.AppleIapSettings.SectionName)
+                .Get<Qalam.Data.Helpers.AppleIapSettings>();
+            if (iapBootCheck is { TrustIntentTokenInSandbox: true, UseSandbox: false })
+            {
+                throw new InvalidOperationException(
+                    "AppleIapSettings__TrustIntentTokenInSandbox=true is only allowed when " +
+                    "AppleIapSettings__UseSandbox=true. Refusing to start to prevent accepting " +
+                    "unverified transactions in production.");
+            }
             services.AddSingleton<Qalam.Service.Security.Apple.IAppleJwsVerifier,
                 Qalam.Service.Security.Apple.AppleJwsVerifier>();
             services.AddTransient<IAppleIapService, AppleIapService>();

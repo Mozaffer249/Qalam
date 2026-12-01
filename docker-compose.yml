@@ -181,6 +181,7 @@ services:
       - AppleIapSettings__KeyId=${AppleIapSettings__KeyId:-}
       - AppleIapSettings__PrivateKeyPem=${AppleIapSettings__PrivateKeyPem:-}
       - AppleIapSettings__UseSandbox=${AppleIapSettings__UseSandbox:-true}
+      - AppleIapSettings__TrustIntentTokenInSandbox=${AppleIapSettings__TrustIntentTokenInSandbox:-false}
       - AppleIapSettings__TokenSigningSecret=${AppleIapSettings__TokenSigningSecret:-}
       - AppleIapSettings__TiersRaw=${AppleIapSettings__TiersRaw:-10,15,20,25,30,40,50,60,75,100,125,150,200,250,300,400,500}
       - AppleIapSettings__ProductIdPrefix=${AppleIapSettings__ProductIdPrefix:-com.qalam.sa.session.tier_}
