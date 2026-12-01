@@ -3276,6 +3276,45 @@ namespace Qalam.Infrastructure.Migrations
                     b.ToTable("PhoneConfirmationOtps");
                 });
 
+            modelBuilder.Entity("Qalam.Data.Entity.Identity.ReviewerAccount", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("IsActive");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("ReviewerAccounts", "identity");
+                });
+
             modelBuilder.Entity("Qalam.Data.Entity.Identity.Role", b =>
                 {
                     b.Property<int>("Id")
@@ -9496,6 +9535,25 @@ namespace Qalam.Infrastructure.Migrations
                     b.HasOne("Qalam.Data.Entity.Identity.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Qalam.Data.Entity.Identity.ReviewerAccount", b =>
+                {
+                    b.HasOne("Qalam.Data.Entity.Identity.User", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Qalam.Data.Entity.Identity.User", "User")
+                        .WithOne()
+                        .HasForeignKey("Qalam.Data.Entity.Identity.ReviewerAccount", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CreatedByUser");
 
                     b.Navigation("User");
                 });

@@ -16,6 +16,12 @@ public interface IOtpService
 
     Task<bool> VerifyLoginOtpAsync(string phoneNumber, string otpCode, bool allowTestCode, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// True when the given user has an active reviewer-account record — the
+    /// production per-account OTP bypass used for app-store review builds.
+    /// </summary>
+    Task<bool> IsReviewerBypassActiveAsync(int userId, CancellationToken cancellationToken = default);
+
     Task<LoginOtp?> GetValidLoginOtpAsync(string phoneNumber, string otpCode, CancellationToken cancellationToken = default);
 
     Task MarkLoginOtpUsedAsync(int otpId, int? userId, CancellationToken cancellationToken = default);

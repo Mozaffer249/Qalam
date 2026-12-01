@@ -42,6 +42,7 @@ namespace Qalam.Data.AppMetaData
         public const string AdminTeacherRegistrationRequirements = Rule + "Admin/TeacherRegistrationRequirements";
         public const string AdminTeacherDomainQuestions = Rule + "Admin/TeacherDomainQuestions";
         public const string AdminNationalities = Rule + "Admin/Nationalities";
+        public const string AdminReviewerAccounts = Rule + "Admin/ReviewerAccounts";
         public const string AdminPricing = Rule + "Admin/Pricing";
         public const string AdminRefunds = Rule + "Admin/Refunds";
         public const string AdminRefundById = AdminRefunds + "/{id}";

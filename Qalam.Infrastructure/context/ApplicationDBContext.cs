@@ -54,6 +54,7 @@ namespace Qalam.Infrastructure.context
         public DbSet<LoginOtp> LoginOtps { get; set; }
         public DbSet<PasswordResetOtp> PasswordResetOtps { get; set; }
         public DbSet<IpLoginAttempt> IpLoginAttempts { get; set; }
+        public DbSet<ReviewerAccount> ReviewerAccounts { get; set; }
 
         // Education Schema DbSets
         public DbSet<EducationDomain> EducationDomains { get; set; }

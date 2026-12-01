@@ -50,6 +50,7 @@ namespace Qalam.Service
             services.AddTransient<ITeacherAccountDeletionService, TeacherAccountDeletionService>();
             services.AddTransient<ITeacherSubjectAdminService, TeacherSubjectAdminService>();
             services.AddTransient<INationalityProvider, NationalityProvider>();
+            services.AddTransient<IReviewerAccountProvider, ReviewerAccountProvider>();
             services.AddTransient<ITeacherRegistrationRequirementProvider, TeacherRegistrationRequirementProvider>();
             services.AddTransient<ITeacherRegistrationCompletionService, TeacherRegistrationCompletionService>();
             services.AddTransient<ITeacherRegistrationStatusService, TeacherRegistrationStatusService>();

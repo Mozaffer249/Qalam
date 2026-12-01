@@ -17,6 +17,7 @@ namespace Qalam.Infrastructure
             services.AddTransient<IRefreshTokenRepository, RefreshTokenRepository>();
             services.AddTransient<IPhoneOtpRepository, PhoneOtpRepository>();
             services.AddTransient<ILoginOtpRepository, LoginOtpRepository>();
+            services.AddTransient<IReviewerAccountRepository, ReviewerAccountRepository>();
             services.AddTransient<ISystemSettingRepository, SystemSettingRepository>();
             services.AddTransient<IUserNotificationPreferencesRepository, UserNotificationPreferencesRepository>();
             services.AddTransient<IUserDeviceTokenRepository, UserDeviceTokenRepository>();

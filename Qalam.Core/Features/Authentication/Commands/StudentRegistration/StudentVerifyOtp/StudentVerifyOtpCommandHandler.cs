@@ -51,8 +51,20 @@ public class StudentVerifyOtpCommandHandler : ResponseHandler,
         // Microsoft.Extensions.Hosting. Avoids cross-assembly IHostEnvironment type-identity
         // problems that broke DI activation under transitive package-version drift.
         var envName = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production";
-        var allowTest = settings.Otp.AllowTestCodeInDevelopment
-                        && (envName == "Development" || envName == "Staging");
+        var envAllowsTest = settings.Otp.AllowTestCodeInDevelopment
+                            && (envName == "Development" || envName == "Staging");
+
+        // Reviewer-account bypass: in Production, specific flagged users still accept the
+        // fixed test code so app-store reviewers can sign in without real SMS/email delivery.
+        // Load the candidate user eagerly — the verify path below reuses the reference.
+        var candidateCountryCode = "+966";
+        var candidateLookupPhone = $"{candidateCountryCode}{request.PhoneNumber}";
+        var existingUser = await _userManager.Users
+            .FirstOrDefaultAsync(u => u.PhoneNumber == candidateLookupPhone, cancellationToken);
+        var reviewerBypass = existingUser is not null
+            && await _otpService.IsReviewerBypassActiveAsync(existingUser.Id, cancellationToken);
+
+        var allowTest = envAllowsTest || reviewerBypass;
 
         var isValid = await _otpService.VerifyLoginOtpAsync(request.PhoneNumber, request.OtpCode, allowTest, cancellationToken);
         if (!isValid)
@@ -70,11 +82,15 @@ public class StudentVerifyOtpCommandHandler : ResponseHandler,
                 request.PhoneNumber, request.OtpCode, cancellationToken);
         }
 
-        var countryCode = loginOtp?.CountryCode ?? "+966";
+        var countryCode = loginOtp?.CountryCode ?? candidateCountryCode;
         var fullPhoneNumber = $"{countryCode}{request.PhoneNumber}";
 
-        var existingUser = await _userManager.Users
-            .FirstOrDefaultAsync(u => u.PhoneNumber == fullPhoneNumber, cancellationToken);
+        // Re-resolve user if the OTP row's country code differs from our default lookup prefix.
+        if (existingUser is null || !string.Equals(existingUser.PhoneNumber, fullPhoneNumber, StringComparison.Ordinal))
+        {
+            existingUser = await _userManager.Users
+                .FirstOrDefaultAsync(u => u.PhoneNumber == fullPhoneNumber, cancellationToken);
+        }
 
         if (existingUser != null)
         {

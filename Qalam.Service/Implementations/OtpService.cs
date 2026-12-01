@@ -14,6 +14,7 @@ public class OtpService : IOtpService
 
     private readonly IPhoneOtpRepository _phoneOtpRepository;
     private readonly ILoginOtpRepository _loginOtpRepository;
+    private readonly IReviewerAccountRepository _reviewerAccountRepository;
     private readonly IEmailService _emailService;
     private readonly ISmsService _smsService;
     private readonly IAuthLoginOtpHelper _authLoginOtpHelper;
@@ -23,6 +24,7 @@ public class OtpService : IOtpService
     public OtpService(
         IPhoneOtpRepository phoneOtpRepository,
         ILoginOtpRepository loginOtpRepository,
+        IReviewerAccountRepository reviewerAccountRepository,
         IEmailService emailService,
         ISmsService smsService,
         IAuthLoginOtpHelper authLoginOtpHelper,
@@ -31,6 +33,7 @@ public class OtpService : IOtpService
     {
         _phoneOtpRepository = phoneOtpRepository;
         _loginOtpRepository = loginOtpRepository;
+        _reviewerAccountRepository = reviewerAccountRepository;
         _emailService = emailService;
         _smsService = smsService;
         _authLoginOtpHelper = authLoginOtpHelper;
@@ -149,13 +152,19 @@ public class OtpService : IOtpService
 
         await _loginOtpRepository.AddAsync(loginOtp, cancellationToken);
 
-        if (ShouldSkipOtpDelivery())
+        var skipForReviewer = await _reviewerAccountRepository
+            .GetActiveByPhoneAsync(fullPhone, cancellationToken) is not null;
+
+        if (ShouldSkipOtpDelivery() || skipForReviewer)
         {
             // Staging/Dev: do not hit SMTP/SMS — use AllowTestCode (1234) or the logged code.
+            // Reviewer accounts (any env): skip real delivery so app-store reviewers never bounce
+            // a real SMS/email and use the fixed test code instead.
             _logger.LogWarning(
-                "OTP delivery skipped ({Env}): {Persona} OTP for phone {Phone} → {Destination} code={Code}. " +
-                "Use test code {TestCode} when AllowTestCode is enabled.",
+                "OTP delivery skipped ({Env}, reviewer={Reviewer}): {Persona} OTP for phone {Phone} → {Destination} code={Code}. " +
+                "Use test code {TestCode} when AllowTestCode is enabled or the user is a reviewer account.",
                 _hostEnvironment.EnvironmentName,
+                skipForReviewer,
                 options.Persona,
                 phone,
                 deliveryDestination,
@@ -208,7 +217,7 @@ public class OtpService : IOtpService
         bool allowTestCode,
         CancellationToken cancellationToken = default)
     {
-        if (allowTestCode && IsTestCodeAllowed(otpCode))
+        if (allowTestCode && otpCode == TestOtpCode)
         {
             _logger.LogInformation("Test login OTP used for phone {Phone}", phoneNumber);
             return true;
@@ -216,6 +225,12 @@ public class OtpService : IOtpService
 
         var otp = await _loginOtpRepository.GetValidOtpAsync(phoneNumber, otpCode, cancellationToken);
         return otp != null;
+    }
+
+    public async Task<bool> IsReviewerBypassActiveAsync(int userId, CancellationToken cancellationToken = default)
+    {
+        var reviewer = await _reviewerAccountRepository.GetActiveByUserIdAsync(userId, cancellationToken);
+        return reviewer is not null;
     }
 
     public Task<LoginOtp?> GetValidLoginOtpAsync(
