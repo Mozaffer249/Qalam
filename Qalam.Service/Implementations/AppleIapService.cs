@@ -94,7 +94,9 @@ public class AppleIapService : IAppleIapService
                 ClockSkew = TimeSpan.FromMinutes(2)
             }, out _);
 
-            var uidClaim = principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var uidClaim = principal.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                          ?? principal.FindFirst("nameid")?.Value
+                          ?? principal.FindFirst("sub")?.Value;
             var kindClaim = principal.FindFirst(ClaimTargetKind)?.Value;
             var tidClaim = principal.FindFirst(ClaimTargetId)?.Value;
             var prdClaim = principal.FindFirst(ClaimProductId)?.Value;
@@ -105,23 +107,40 @@ public class AppleIapService : IAppleIapService
                 string.IsNullOrEmpty(tidClaim) ||
                 string.IsNullOrEmpty(prdClaim) ||
                 string.IsNullOrEmpty(amtClaim))
+            {
+                _logger.LogWarning(
+                    "IAP token missing claim(s). uid={UidSet} kind={KindSet} tid={TidSet} prd={PrdSet} amt={AmtSet} availableClaims={Claims}",
+                    !string.IsNullOrEmpty(uidClaim),
+                    !string.IsNullOrEmpty(kindClaim),
+                    !string.IsNullOrEmpty(tidClaim),
+                    !string.IsNullOrEmpty(prdClaim),
+                    !string.IsNullOrEmpty(amtClaim),
+                    string.Join(",", principal.Claims.Select(c => c.Type)));
                 return false;
+            }
 
             if (!int.TryParse(uidClaim, NumberStyles.Integer, CultureInfo.InvariantCulture, out var userId) ||
                 !int.TryParse(kindClaim, NumberStyles.Integer, CultureInfo.InvariantCulture, out var kindRaw) ||
                 !int.TryParse(tidClaim, NumberStyles.Integer, CultureInfo.InvariantCulture, out var targetId) ||
                 !decimal.TryParse(amtClaim, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
+            {
+                _logger.LogWarning("IAP token claim parse failed. uid={Uid} kind={Kind} tid={Tid} amt={Amt}",
+                    uidClaim, kindClaim, tidClaim, amtClaim);
                 return false;
+            }
 
             if (!Enum.IsDefined(typeof(IapTargetKind), kindRaw))
+            {
+                _logger.LogWarning("IAP token kind out of range: {Kind}", kindRaw);
                 return false;
+            }
 
             claims = new IapTokenClaims((IapTargetKind)kindRaw, targetId, userId, prdClaim, amount);
             return true;
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "IAP transactionToken validation failed");
+            _logger.LogWarning(ex, "IAP transactionToken validation failed (exception)");
             return false;
         }
     }
