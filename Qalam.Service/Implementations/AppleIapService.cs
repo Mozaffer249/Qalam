@@ -82,7 +82,11 @@ public class AppleIapService : IAppleIapService
         try
         {
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.TokenSigningSecret));
-            var handler = new JwtSecurityTokenHandler();
+            var handler = new JwtSecurityTokenHandler
+            {
+                // Keep short claim names as-written. Default is to remap e.g. "tid" -> "tenantid".
+                MapInboundClaims = false,
+            };
             var principal = handler.ValidateToken(token, new TokenValidationParameters
             {
                 ValidateIssuer = true,
