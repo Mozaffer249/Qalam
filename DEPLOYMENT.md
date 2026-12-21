@@ -174,6 +174,59 @@ Main API (`qalam-api`) queues email to RabbitMQ; it does not need SMTP credentia
 
 ---
 
+## Apple IAP cutover (production)
+
+Required when turning the iOS Student app's in-app purchase flow on in production.
+
+### 1. Fill `.env.prod` IAP block
+
+Boot guard in `Qalam.Service/ModuleServiceDependencies.cs` refuses to start if `UseSandbox=false` **and** `TrustIntentTokenInSandbox=true`. Keep both at the values below.
+
+```sh
+AppleIapSettings__Enabled=true
+AppleIapSettings__WebhookEnabled=true
+AppleIapSettings__UseSandbox=false              # production = live App Store
+AppleIapSettings__TrustIntentTokenInSandbox=false
+
+AppleIapSettings__BundleId=com.qalam.sa
+AppleIapSettings__IssuerId=<from App Store Connect → Users & Access → Integrations → In-App Purchase>
+AppleIapSettings__KeyId=<same>
+AppleIapSettings__PrivateKeyPem=<.p8 contents, header/footer kept, newlines escaped as \n on one line>
+
+# openssl rand -base64 32
+AppleIapSettings__TokenSigningSecret=
+
+AppleIapSettings__TiersRaw=10,15,20,25,30,40,45,50,60,70,75,80,90,100,105,115,125,135,150,175,200,225,250,300,400,500
+AppleIapSettings__ProductIdPrefix=com.qalam.sa.session.tier_
+```
+
+### 2. App Store Connect
+
+- Create one **consumable** IAP product per tier in `TiersRaw`, named `com.qalam.sa.session.tier_<N>` (`tier_10`, `tier_15`, …, `tier_500`). Template in [student app docs/IOS_IAP_PRODUCTS.md](https://github.com/ahmedhantop/qalam/blob/main/docs/IOS_IAP_PRODUCTS.md).
+- **App Store Server Notifications V2** → Production URL:
+  ```
+  https://api.qalam.net.sa/Api/V1/Payments/Webhooks/AppleIap
+  ```
+- Attach every tier product to the submission binary before resubmitting.
+
+### 3. Deploy and verify
+
+```sh
+# Config render (catches missing env vars without starting anything)
+docker compose -f docker-compose.prod.yml -p qalam-prod --env-file .env.prod config >/dev/null
+
+# Boot guard sanity check: a .env.prod with UseSandbox=false + TrustIntentTokenInSandbox=true
+# MUST make qalam-api exit on startup.
+
+docker compose -f docker-compose.prod.yml -p qalam-prod --env-file .env.prod up -d --build qalam-api
+docker compose -p qalam-prod logs --tail 100 qalam-api | grep -iE 'AppleIap|iap'
+curl -s https://api.qalam.net.sa/Api/V1/Authentication/Config | head -c 200
+```
+
+Any purchase quote rounds up to the next tier; the `ConfirmIapPayment` handler credits the delta to the student wallet with `ReasonCode=IAP_TIER_OVERPAY`.
+
+---
+
 ## Related docs
 
 | Doc | Purpose |

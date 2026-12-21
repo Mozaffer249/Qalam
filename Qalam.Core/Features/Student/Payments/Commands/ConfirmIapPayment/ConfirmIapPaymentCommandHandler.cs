@@ -4,6 +4,7 @@ using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Qalam.Core.Bases;
 using Qalam.Core.Resources.Shared;
+using System.Globalization;
 using Qalam.Data.DTOs.Payment;
 using Qalam.Data.Entity.Common.Enums;
 using Qalam.Data.Entity.Payment;
@@ -171,7 +172,33 @@ public class ConfirmIapPaymentCommandHandler : ResponseHandler,
             return BadRequest<PaymentResultDto>(outcome.ErrorMessage ?? "Payment confirmation failed.");
         }
 
+        // ── 7. Credit tier-vs-quote overpay to the student wallet ──────────
+        // Apple charges the tier price; the quote may be lower. Make the student whole.
+        var tierAmount = TryGetTierAmount(claims.ProductId);
+        if (tierAmount.HasValue && tierAmount.Value > claims.AmountSar)
+        {
+            var delta = tierAmount.Value - claims.AmountSar;
+            await _walletService.CreditAsync(new WalletEntryRequest
+            {
+                UserId = request.UserId,
+                Amount = delta,
+                Type = WalletTransactionType.TopUp,
+                PaymentId = payment.Id,
+                ReasonCode = "IAP_TIER_OVERPAY",
+                Description = $"Apple IAP tier {tierAmount.Value} SAR - quote {claims.AmountSar.ToString("F2", CultureInfo.InvariantCulture)} SAR",
+            }, cancellationToken);
+        }
+
         return Success(entity: outcome.Result!);
+    }
+
+    private static decimal? TryGetTierAmount(string productId)
+    {
+        var idx = productId.LastIndexOf('_');
+        if (idx < 0 || idx == productId.Length - 1) return null;
+        return int.TryParse(productId[(idx + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)
+            ? n
+            : null;
     }
 
     private async Task<TargetLoadResult> LoadTargetAsync(

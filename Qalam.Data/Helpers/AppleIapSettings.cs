@@ -55,10 +55,10 @@ public class AppleIapSettings
     public string ProductIdPrefix { get; set; } = "com.qalam.sa.session.tier_";
 
     /// <summary>
-    /// Comma-separated SAR tier amounts that have products registered in App Store Connect
-    /// (e.g. "10,15,20,25,30,40,50,60,75,100,125,150,200,250,300,400,500").
+    /// Comma-separated SAR tier amounts that have products registered in App Store Connect.
+    /// Each tier requires a matching consumable IAP product named ProductIdPrefix + tier.
     /// </summary>
-    public string TiersRaw { get; set; } = "10,15,20,25,30,40,50,60,75,100,125,150,200,250,300,400,500";
+    public string TiersRaw { get; set; } = "10,15,20,25,30,40,45,50,60,70,75,80,90,100,105,115,125,135,150,175,200,225,250,300,400,500";
 
     /// <summary>
     /// Staging-only dev bypass. When true (and <see cref="UseSandbox"/> is true), the
