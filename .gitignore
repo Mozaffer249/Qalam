@@ -422,3 +422,8 @@ docker-compose.override.yml
 .pub/
 /build/
 scripts/dev/*flutter*
+
+# Firebase service-account keys — never commit
+*firebase-adminsdk*.json
+google-services.json
+GoogleService-Info.plist

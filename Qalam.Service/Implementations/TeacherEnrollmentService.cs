@@ -28,6 +28,7 @@ public class TeacherEnrollmentService : ITeacherEnrollmentService
     private readonly ApplicationDBContext _db;
     private readonly UserManager<User> _userManager;
     private readonly IChatEmailNotifier _chatEmail;
+    private readonly IUserPushFanoutService? _pushFanout;
     private readonly PaymentSettings _paymentSettings;
     private readonly SessionSettings _sessionSettings;
     private readonly ILogger<TeacherEnrollmentService> _logger;
@@ -43,7 +44,8 @@ public class TeacherEnrollmentService : ITeacherEnrollmentService
         IChatEmailNotifier chatEmail,
         IOptions<PaymentSettings> paymentSettings,
         IOptions<SessionSettings> sessionSettings,
-        ILogger<TeacherEnrollmentService> logger)
+        ILogger<TeacherEnrollmentService> logger,
+        IUserPushFanoutService? pushFanout = null)
     {
         _teacherRepository = teacherRepository;
         _courseRepository = courseRepository;
@@ -53,6 +55,7 @@ public class TeacherEnrollmentService : ITeacherEnrollmentService
         _db = db;
         _userManager = userManager;
         _chatEmail = chatEmail;
+        _pushFanout = pushFanout;
         _paymentSettings = paymentSettings.Value;
         _sessionSettings = sessionSettings.Value;
         _logger = logger;
@@ -665,18 +668,45 @@ public class TeacherEnrollmentService : ITeacherEnrollmentService
             cancellationToken);
 
         var sender = await _userManager.FindByIdAsync(userId.ToString());
+        var senderDisplayName = sender != null
+            ? ((sender.FirstName ?? "") + " " + (sender.LastName ?? "")).Trim()
+            : null;
         var dto = new EnrollmentConversationMessageDto
         {
             Id = message.Id,
             Type = message.MessageType,
             SenderUserId = message.SenderUserId,
-            SenderDisplayName = sender != null
-                ? ((sender.FirstName ?? "") + " " + (sender.LastName ?? "")).Trim()
-                : null,
+            SenderDisplayName = senderDisplayName,
             SenderRole = participant.CallerRole == EnrollmentConversationCaller.Teacher ? "Teacher" : "Student",
             Content = message.Content,
             SentAt = message.SentAt
         };
+
+        if (otherUserId > 0)
+        {
+            var preview = trimmed.Length > 120 ? trimmed.Substring(0, 120) : trimmed;
+
+            if (_pushFanout != null)
+            {
+                var senderLabel = !string.IsNullOrWhiteSpace(senderDisplayName)
+                    ? senderDisplayName!
+                    : "رسالة جديدة";
+                await _pushFanout.PushToUserAsync(
+                    otherUserId,
+                    titleAr: senderLabel,
+                    titleEn: "New message",
+                    bodyAr: preview,
+                    bodyEn: preview,
+                    data: new Dictionary<string, object>
+                    {
+                        ["type"] = "conversation.message",
+                        ["qalam_route"] = $"messages/{conversationId}",
+                        ["conversationId"] = conversationId,
+                        ["messageId"] = message.Id,
+                    },
+                    cancellationToken);
+            }
+        }
 
         return (dto, null, false);
     }

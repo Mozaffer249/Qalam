@@ -124,6 +124,10 @@ public class NotificationDispatcher : INotificationDispatcher
                         data[key] = value;
                 }
             }
+            if (!data.ContainsKey("qalam_route"))
+            {
+                data["qalam_route"] = DeriveQalamRoute(content);
+            }
 
             foreach (var token in tokens)
             {
@@ -145,4 +149,20 @@ public class NotificationDispatcher : INotificationDispatcher
 
     private static string Truncate(string value, int max)
         => value.Length <= max ? value : value[..max];
+
+    private static string DeriveQalamRoute(NotificationContent content)
+    {
+        if (content.Type.StartsWith("invitation.", StringComparison.OrdinalIgnoreCase))
+        {
+            if (content.Data != null
+                && content.Data.TryGetValue("invitationKey", out var key)
+                && key is string s
+                && !string.IsNullOrWhiteSpace(s))
+            {
+                return $"invitations/{s}";
+            }
+            return "invitations";
+        }
+        return "notifications";
+    }
 }

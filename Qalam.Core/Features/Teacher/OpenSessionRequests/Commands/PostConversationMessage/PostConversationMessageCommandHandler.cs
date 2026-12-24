@@ -17,16 +17,19 @@ public class PostConversationMessageCommandHandler : ResponseHandler,
     private readonly IOfferConversationRepository _convRepo;
     private readonly IChatEmailNotifier _chatEmail;
     private readonly UserManager<User> _userManager;
+    private readonly IUserPushFanoutService? _pushFanout;
 
     public PostConversationMessageCommandHandler(
         IStringLocalizer<SharedResources> localizer,
         IOfferConversationRepository convRepo,
         IChatEmailNotifier chatEmail,
-        UserManager<User> userManager) : base(localizer)
+        UserManager<User> userManager,
+        IUserPushFanoutService? pushFanout = null) : base(localizer)
     {
         _convRepo = convRepo;
         _chatEmail = chatEmail;
         _userManager = userManager;
+        _pushFanout = pushFanout;
     }
 
     public async Task<Response<OfferConversationMessageDto>> Handle(
@@ -56,18 +59,47 @@ public class PostConversationMessageCommandHandler : ResponseHandler,
             cancellationToken);
 
         var sender = await _userManager.FindByIdAsync(request.UserId.ToString());
+        var senderDisplayName = sender != null
+            ? ((sender.FirstName ?? "") + " " + (sender.LastName ?? "")).Trim()
+            : null;
         var dto = new OfferConversationMessageDto
         {
             Id = message.Id,
             Type = message.MessageType,
             SenderUserId = message.SenderUserId,
-            SenderDisplayName = sender != null
-                ? ((sender.FirstName ?? "") + " " + (sender.LastName ?? "")).Trim()
-                : null,
+            SenderDisplayName = senderDisplayName,
             SenderRole = participant.CallerRole == ConversationCaller.Teacher ? "Teacher" : "Student",
             Content = message.Content,
             SentAt = message.SentAt
         };
+
+        if (otherUserId > 0)
+        {
+            var content = request.Data.Content ?? string.Empty;
+            var preview = content.Length > 120 ? content.Substring(0, 120) : content;
+
+            if (_pushFanout != null)
+            {
+                var senderLabel = !string.IsNullOrWhiteSpace(senderDisplayName)
+                    ? senderDisplayName!
+                    : "رسالة جديدة";
+                await _pushFanout.PushToUserAsync(
+                    otherUserId,
+                    titleAr: senderLabel,
+                    titleEn: "New message",
+                    bodyAr: preview,
+                    bodyEn: preview,
+                    data: new Dictionary<string, object>
+                    {
+                        ["type"] = "conversation.message",
+                        ["kind"] = "offer",
+                        ["qalam_route"] = $"messages/{request.ConversationId}",
+                        ["conversationId"] = request.ConversationId,
+                        ["messageId"] = message.Id,
+                    },
+                    cancellationToken);
+            }
+        }
 
         return Created(entity: dto);
     }

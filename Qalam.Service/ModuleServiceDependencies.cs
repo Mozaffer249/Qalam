@@ -197,6 +197,9 @@ namespace Qalam.Service
             services.AddTransient<IAppleIapService, AppleIapService>();
             services.AddTransient<IAppleIapRefundReversalService, AppleIapRefundReversalService>();
 
+            // Push fan-out to a single user's active devices (used by chat sites)
+            services.AddTransient<IUserPushFanoutService, UserPushFanoutService>();
+
             // LRS / xAPI
             services.Configure<Qalam.Data.Helpers.LrsSettings>(
                 configuration.GetSection(Qalam.Data.Helpers.LrsSettings.SectionName));
