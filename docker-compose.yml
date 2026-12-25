@@ -148,6 +148,8 @@ services:
       - LiveSession__LiveKit__ApiSecret=${LIVEKIT_API_SECRET:-}
       - LiveSession__LiveKit__TokenTtlMinutes=${LIVEKIT_TOKEN_TTL_MINUTES:-120}
       - SessionSettings__EnforceJoinWindow=${SESSION_ENFORCE_JOIN_WINDOW:-true}
+      - PushNotificationSettings__ServiceAccountKeyPath=${FIREBASE_KEY_PATH:-}
+      - PushNotificationSettings__ProjectId=${FIREBASE_PROJECT_ID:-}
       - PaymentSettings__Provider=${PAYMENT_PROVIDER:-Mock}
       - PaymentSettings__Moyasar__PublishableApiKey=${MOYASAR_PUBLISHABLE_KEY:-}
       - PaymentSettings__Moyasar__SecretApiKey=${MOYASAR_SECRET_KEY:-}
