@@ -700,8 +700,10 @@ public class TeacherEnrollmentService : ITeacherEnrollmentService
                     data: new Dictionary<string, object>
                     {
                         ["type"] = "conversation.message",
+                        ["kind"] = "enrollment",
                         ["qalam_route"] = $"messages/{conversationId}",
                         ["conversationId"] = conversationId,
+                        ["enrollmentId"] = participant.EnrollmentId,
                         ["messageId"] = message.Id,
                     },
                     cancellationToken);

@@ -83,20 +83,24 @@ public class PostConversationMessageCommandHandler : ResponseHandler,
                 var senderLabel = !string.IsNullOrWhiteSpace(senderDisplayName)
                     ? senderDisplayName!
                     : "رسالة جديدة";
+                var pushData = new Dictionary<string, object>
+                {
+                    ["type"] = "conversation.message",
+                    ["kind"] = "offer",
+                    ["qalam_route"] = $"messages/{request.ConversationId}",
+                    ["conversationId"] = request.ConversationId,
+                    ["messageId"] = message.Id,
+                };
+                if (participant.SessionOfferId.HasValue)
+                    pushData["offerId"] = participant.SessionOfferId.Value;
+
                 await _pushFanout.PushToUserAsync(
                     otherUserId,
                     titleAr: senderLabel,
                     titleEn: "New message",
                     bodyAr: preview,
                     bodyEn: preview,
-                    data: new Dictionary<string, object>
-                    {
-                        ["type"] = "conversation.message",
-                        ["kind"] = "offer",
-                        ["qalam_route"] = $"messages/{request.ConversationId}",
-                        ["conversationId"] = request.ConversationId,
-                        ["messageId"] = message.Id,
-                    },
+                    data: pushData,
                     cancellationToken);
             }
         }
