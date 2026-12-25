@@ -7,7 +7,6 @@ using Qalam.Core.Features.Messaging.Commands.SendBulkSms;
 using Qalam.Core.Features.Messaging.Commands.SendEmail;
 using Qalam.Core.Features.Messaging.Commands.SendPushNotification;
 using Qalam.Core.Features.Messaging.Commands.SendSms;
-using Qalam.Core.Features.Messaging.Commands.SendTestPush;
 using Qalam.Core.Features.Messaging.Queries.GetMessageHistory;
 using Qalam.Core.Features.Messaging.Queries.GetMessageStatus;
 using Qalam.Data.AppMetaData;
@@ -59,13 +58,6 @@ public class MessagingController : AppControllerBase
 
     [HttpPost(Router.MessagingPushBulk)]
     public async Task<IActionResult> SendBulkPush([FromBody] SendBulkPushCommand command)
-    {
-        return NewResult(await Mediator.Send(command));
-    }
-
-    [HttpPost(Router.MessagingPushTest)]
-    [Authorize]
-    public async Task<IActionResult> SendTestPush([FromBody] SendTestPushCommand command)
     {
         return NewResult(await Mediator.Send(command));
     }
