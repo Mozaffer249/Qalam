@@ -23,6 +23,7 @@ namespace Qalam.Core.Features.Authentication.Commands.Register
         private readonly ILogger<RegisterCommandHandler> _logger;
         private readonly ApplicationDBContext _context;
         private readonly IEmailDeliverabilityChecker _emailDeliverabilityChecker;
+        private readonly IAuthDeviceTokenRegistrar? _deviceTokenRegistrar;
 
         public RegisterCommandHandler(
             UserManager<User> userManager,
@@ -30,7 +31,8 @@ namespace Qalam.Core.Features.Authentication.Commands.Register
             IEmailService emailService,
             ILogger<RegisterCommandHandler> logger,
             ApplicationDBContext context,
-            IEmailDeliverabilityChecker emailDeliverabilityChecker) : base(authLocalizer)
+            IEmailDeliverabilityChecker emailDeliverabilityChecker,
+            IAuthDeviceTokenRegistrar? deviceTokenRegistrar = null) : base(authLocalizer)
         {
             _userManager = userManager;
             _authLocalizer = authLocalizer;
@@ -38,6 +40,7 @@ namespace Qalam.Core.Features.Authentication.Commands.Register
             _logger = logger;
             _context = context;
             _emailDeliverabilityChecker = emailDeliverabilityChecker;
+            _deviceTokenRegistrar = deviceTokenRegistrar;
         }
 
         public async Task<Response<object>> Handle(RegisterCommand request, CancellationToken cancellationToken)
@@ -53,6 +56,16 @@ namespace Qalam.Core.Features.Authentication.Commands.Register
             var user = await CreateUserAsync(request);
             if (user == null)
                 return BadRequest<object>(_authLocalizer[AuthenticationResourcesKeys.FailedToAddUser]);
+
+            if (_deviceTokenRegistrar != null)
+            {
+                await _deviceTokenRegistrar.TryRegisterAsync(
+                    user.Id,
+                    request.DeviceToken,
+                    request.DeviceTokenPlatform,
+                    request.AppVersion,
+                    cancellationToken);
+            }
 
             // Generate 4-digit OTP
             var otpCode = GenerateOtpCode();

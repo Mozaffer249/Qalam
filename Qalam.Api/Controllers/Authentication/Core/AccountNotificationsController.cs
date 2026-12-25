@@ -4,6 +4,7 @@ using Qalam.Api.Base;
 using Qalam.Core.Features.Authentication.Commands.RegisterDeviceToken;
 using Qalam.Core.Features.Authentication.Commands.UnregisterDeviceToken;
 using Qalam.Core.Features.Authentication.Commands.UpdateNotificationPreferences;
+using Qalam.Core.Features.Authentication.Queries.GetMyDeviceTokens;
 using Qalam.Core.Features.Authentication.Queries.GetNotificationPreferences;
 using Qalam.Data.AppMetaData;
 using Qalam.Data.DTOs.Account;
@@ -25,6 +26,11 @@ public class AccountNotificationsController : AppControllerBase
     [ProducesResponseType(typeof(NotificationPreferencesDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdatePreferences([FromBody] UpdateNotificationPreferencesCommand command)
         => NewResult(await Mediator.Send(command));
+
+    [HttpGet(Router.AccountDeviceTokens)]
+    [ProducesResponseType(typeof(List<MyDeviceTokenDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMyDeviceTokens()
+        => NewResult(await Mediator.Send(new GetMyDeviceTokensQuery()));
 
     [HttpPost(Router.AccountDeviceTokens)]
     [ProducesResponseType(typeof(string), StatusCodes.Status200OK)]

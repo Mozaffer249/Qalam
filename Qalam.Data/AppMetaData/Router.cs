@@ -645,6 +645,7 @@ namespace Qalam.Data.AppMetaData
         public const string MessagingSmsBulk = Messaging + "/Sms/Bulk";
         public const string MessagingPush = Messaging + "/Push";
         public const string MessagingPushBulk = Messaging + "/Push/Bulk";
+        public const string MessagingPushTest = Messaging + "/Push/Test";
         public const string MessagingStatus = Messaging + "/Status/{messageId}";
         public const string MessagingHistory = Messaging + "/History";
         public const string MessagingHealth = Messaging + "/Health";
