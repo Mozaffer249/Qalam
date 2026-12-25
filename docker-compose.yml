@@ -95,6 +95,8 @@ services:
       - WasabiSettings__PublicBaseUrl=${WASABI_PUBLIC_BASE_URL:-https://auth-and-identities-certificates-staging.s3.ap-southeast-1.wasabisys.com}
       - WasabiSettings__LearningBucketName=${WASABI_LEARNING_BUCKET:-qalam-content-dev}
       - WasabiSettings__LearningPublicBaseUrl=${WASABI_LEARNING_PUBLIC_BASE_URL:-https://qalam-content-dev.s3.ap-southeast-1.wasabisys.com}
+    volumes:
+      - /opt/qalam/secrets/qalam-firebase-admin.json:/run/secrets/firebase.json:ro
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -206,6 +208,7 @@ services:
       - "8080:80"
     volumes:
       - app_logs:/app/Logs
+      - /opt/qalam/secrets/qalam-firebase-admin.json:/run/secrets/firebase.json:ro
     depends_on:
       rabbitmq:
         condition: service_healthy
