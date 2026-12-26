@@ -12,6 +12,15 @@ public interface IStudentRepository : IGenericRepositoryAsync<Student>
     Task<List<Student>> GetChildrenByGuardianIdAsync(int guardianId);
     Task<bool> IsIdentityNumberUniqueAsync(IdentityType type, string number, string? issuingCountryCode, int? excludeStudentId = null);
 
+    /// <summary>
+    /// Returns the set of notification-recipient UserIds for the given student ids: the guardian's
+    /// user id when the student is a minor with a guardian, otherwise the student's own user id.
+    /// Deduplicated; missing links are silently skipped.
+    /// </summary>
+    Task<List<int>> GetOwnerUserIdsForStudentsAsync(
+        IReadOnlyCollection<int> studentIds,
+        CancellationToken cancellationToken = default);
+
     Task<PaginatedResult<AdminStudentListItemDto>> SearchForAdminAsync(
         AdminStudentListFilters filters,
         CancellationToken cancellationToken = default);

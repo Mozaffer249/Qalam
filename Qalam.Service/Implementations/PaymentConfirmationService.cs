@@ -28,6 +28,9 @@ public class PaymentConfirmationService : IPaymentConfirmationService
     private readonly ILrsDispatchService _lrsDispatch;
     private readonly ILogger<PaymentConfirmationService> _logger;
     private readonly PackageSettlementService? _packageSettlement;
+    private readonly ITeacherRepository? _teacherRepository;
+    private readonly INotificationDispatcher? _dispatcher;
+    private readonly INotificationCopyFactory? _copy;
 
     public PaymentConfirmationService(
         IPaymentRepository paymentRepository,
@@ -43,7 +46,11 @@ public class PaymentConfirmationService : IPaymentConfirmationService
         IStudentWalletService walletService,
         ILrsDispatchService lrsDispatch,
         ILogger<PaymentConfirmationService> logger,
-        IPolicyResolver? policyResolver = null, PackageSettlementService? packageSettlement = null)
+        IPolicyResolver? policyResolver = null,
+        PackageSettlementService? packageSettlement = null,
+        ITeacherRepository? teacherRepository = null,
+        INotificationDispatcher? dispatcher = null,
+        INotificationCopyFactory? copy = null)
     {
         _policyResolver = policyResolver;
         _packageSettlement = packageSettlement;
@@ -60,6 +67,50 @@ public class PaymentConfirmationService : IPaymentConfirmationService
         _events = events;
         _lrsDispatch = lrsDispatch;
         _logger = logger;
+        _teacherRepository = teacherRepository;
+        _dispatcher = dispatcher;
+        _copy = copy;
+    }
+
+    private async Task TryEmitPaymentSuccessAsync(
+        Qalam.Data.Entity.Payment.Payment payment,
+        Qalam.Data.Entity.Course.Enrollment enrollment,
+        CancellationToken cancellationToken)
+    {
+        if (_dispatcher == null || _copy == null) return;
+        try
+        {
+            var teacherId = enrollment.Course?.TeacherId ?? enrollment.ApprovedByTeacherId;
+            var recipients = new List<int>();
+            if (enrollment.OwnerUserId.HasValue)
+                recipients.Add(enrollment.OwnerUserId.Value);
+
+            if (recipients.Count > 0)
+            {
+                await _dispatcher.NotifyAsync(
+                    recipients,
+                    _copy.PaymentSucceededForStudent(enrollment.Id, enrollment.Course?.Title, payment.TotalAmount),
+                    cancellationToken);
+            }
+
+            if (teacherId > 0 && _teacherRepository != null)
+            {
+                var teacherUserIds = await _teacherRepository.GetUserIdsByTeacherIdsAsync(
+                    new int[] { teacherId }, cancellationToken);
+                if (teacherUserIds.TryGetValue(teacherId, out var teacherUserId))
+                {
+                    await _dispatcher.NotifyAsync(
+                        new[] { teacherUserId },
+                        _copy.PaymentSucceededForTeacher(enrollment.Id, studentName: null,
+                            courseTitle: enrollment.Course?.Title, payment.TotalAmount),
+                        cancellationToken);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to dispatch payment-succeeded notification for enrollment {EnrollmentId}.", enrollment.Id);
+        }
     }
 
     public async Task<PaymentOwnershipDto?> ResolveLocalPaymentAsync(
@@ -407,6 +458,21 @@ public class PaymentConfirmationService : IPaymentConfirmationService
 
         if (!credit.Succeeded)
             return PaymentConfirmationOutcome.Fail(credit.ErrorCode ?? "WALLET_CREDIT_FAILED", "Wallet credit failed.");
+
+        if (_dispatcher != null && _copy != null)
+        {
+            try
+            {
+                await _dispatcher.NotifyAsync(
+                    new[] { payment.PayerUserId },
+                    _copy.WalletToppedUp(payment.TotalAmount),
+                    cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to dispatch wallet-topped-up notification for payment {PaymentId}.", payment.Id);
+            }
+        }
 
         return PaymentConfirmationOutcome.Ok(new PaymentResultDto
         {
@@ -814,6 +880,8 @@ public class PaymentConfirmationService : IPaymentConfirmationService
                     "Failed to dispatch LRS enrollment-activated for Enrollment {EnrollmentId}",
                     enrollment.Id);
             }
+
+            await TryEmitPaymentSuccessAsync(payment, enrollment, cancellationToken);
 
             return PaymentConfirmationOutcome.Ok(new PaymentResultDto
             {

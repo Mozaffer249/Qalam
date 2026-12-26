@@ -7,7 +7,6 @@ using Qalam.Core.Resources.Shared;
 using Qalam.Data.DTOs.OpenSessionRequests;
 using Qalam.Data.Entity.Common.Enums;
 using Qalam.Data.Entity.Identity;
-using Qalam.Data.Entity.Messaging;
 using Qalam.Infrastructure.Abstracts;
 using Qalam.Service.Abstracts;
 
@@ -21,8 +20,9 @@ public class UpdateSessionOfferCommandHandler : ResponseHandler,
     private readonly IOpenSessionOfferRepository _offerRepo;
     private readonly ISessionAvailabilityMatchService _availabilityMatch;
     private readonly IOfferConversationService _conversationService;
-    private readonly IRabbitMQService _rabbitMq;
     private readonly UserManager<User> _userManager;
+    private readonly INotificationDispatcher _dispatcher;
+    private readonly INotificationCopyFactory _copy;
     private readonly ILogger<UpdateSessionOfferCommandHandler> _logger;
 
     public UpdateSessionOfferCommandHandler(
@@ -32,8 +32,9 @@ public class UpdateSessionOfferCommandHandler : ResponseHandler,
         IOpenSessionOfferRepository offerRepo,
         ISessionAvailabilityMatchService availabilityMatch,
         IOfferConversationService conversationService,
-        IRabbitMQService rabbitMq,
         UserManager<User> userManager,
+        INotificationDispatcher dispatcher,
+        INotificationCopyFactory copy,
         ILogger<UpdateSessionOfferCommandHandler> logger) : base(localizer)
     {
         _teacherRepo = teacherRepo;
@@ -41,8 +42,9 @@ public class UpdateSessionOfferCommandHandler : ResponseHandler,
         _offerRepo = offerRepo;
         _availabilityMatch = availabilityMatch;
         _conversationService = conversationService;
-        _rabbitMq = rabbitMq;
         _userManager = userManager;
+        _dispatcher = dispatcher;
+        _copy = copy;
         _logger = logger;
     }
 
@@ -116,30 +118,33 @@ public class UpdateSessionOfferCommandHandler : ResponseHandler,
             _logger.LogWarning(ex, "Failed to post update system message for offer {OfferId}.", offer.Id);
         }
 
-        // Notify the requester.
         if (summary != null)
         {
-            try
-            {
-                var user = await _userManager.FindByIdAsync(summary.RequestedByUserId.ToString());
-                if (user?.Email != null)
-                {
-                    await _rabbitMq.QueueEmailAsync(new EmailMessage
-                    {
-                        To = user.Email,
-                        Subject = "تحديث على عرض معلم",
-                        Body = systemMessage,
-                        QueuedAt = now
-                    });
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to email requester about offer update for offer {OfferId}.", offer.Id);
-            }
+            var teacherName = await ResolveDisplayNameAsync(teacher.UserId);
+            await _dispatcher.NotifyAsync(
+                new[] { summary.RequestedByUserId },
+                _copy.OfferUpdated(offer.Id, offer.SessionRequestId, teacherName, offer.Price),
+                cancellationToken);
         }
 
         var detail = await _offerRepo.GetTeacherDetailDtoAsync(offer.Id, teacher.Id, cancellationToken);
         return Success(entity: detail!);
+    }
+
+    private async Task<string?> ResolveDisplayNameAsync(int? userId)
+    {
+        if (userId == null) return null;
+        try
+        {
+            var user = await _userManager.FindByIdAsync(userId.Value.ToString());
+            if (user == null) return null;
+            var full = $"{user.FirstName} {user.LastName}".Trim();
+            return string.IsNullOrWhiteSpace(full) ? null : full;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to resolve display name for user {UserId}.", userId);
+            return null;
+        }
     }
 }

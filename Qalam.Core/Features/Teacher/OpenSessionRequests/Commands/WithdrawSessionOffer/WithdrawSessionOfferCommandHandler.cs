@@ -6,7 +6,6 @@ using Qalam.Core.Bases;
 using Qalam.Core.Resources.Shared;
 using Qalam.Data.Entity.Common.Enums;
 using Qalam.Data.Entity.Identity;
-using Qalam.Data.Entity.Messaging;
 using Qalam.Infrastructure.Abstracts;
 using Qalam.Service.Abstracts;
 
@@ -20,8 +19,9 @@ public class WithdrawSessionOfferCommandHandler : ResponseHandler,
     private readonly IOpenSessionOfferRepository _offerRepo;
     private readonly IOpenSessionRequestTargetRepository _targetRepo;
     private readonly IOfferConversationService _conversationService;
-    private readonly IRabbitMQService _rabbitMq;
     private readonly UserManager<User> _userManager;
+    private readonly INotificationDispatcher _dispatcher;
+    private readonly INotificationCopyFactory _copy;
     private readonly ILogger<WithdrawSessionOfferCommandHandler> _logger;
 
     public WithdrawSessionOfferCommandHandler(
@@ -31,8 +31,9 @@ public class WithdrawSessionOfferCommandHandler : ResponseHandler,
         IOpenSessionOfferRepository offerRepo,
         IOpenSessionRequestTargetRepository targetRepo,
         IOfferConversationService conversationService,
-        IRabbitMQService rabbitMq,
         UserManager<User> userManager,
+        INotificationDispatcher dispatcher,
+        INotificationCopyFactory copy,
         ILogger<WithdrawSessionOfferCommandHandler> logger) : base(localizer)
     {
         _teacherRepo = teacherRepo;
@@ -40,8 +41,9 @@ public class WithdrawSessionOfferCommandHandler : ResponseHandler,
         _offerRepo = offerRepo;
         _targetRepo = targetRepo;
         _conversationService = conversationService;
-        _rabbitMq = rabbitMq;
         _userManager = userManager;
+        _dispatcher = dispatcher;
+        _copy = copy;
         _logger = logger;
     }
 
@@ -117,26 +119,30 @@ public class WithdrawSessionOfferCommandHandler : ResponseHandler,
         }
         if (summary != null)
         {
-            try
-            {
-                var user = await _userManager.FindByIdAsync(summary.RequestedByUserId.ToString());
-                if (user?.Email != null)
-                {
-                    await _rabbitMq.QueueEmailAsync(new EmailMessage
-                    {
-                        To = user.Email,
-                        Subject = "تم سحب عرض على طلب جلساتك",
-                        Body = "قام أحد المعلمين بسحب عرضه. افتح قائمة العروض لرؤية ما تبقى من عروض.",
-                        QueuedAt = now
-                    });
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to email requester about offer withdraw for offer {OfferId}.", offer.Id);
-            }
+            var teacherName = await ResolveDisplayNameAsync(teacher.UserId);
+            await _dispatcher.NotifyAsync(
+                new[] { summary.RequestedByUserId },
+                _copy.OfferWithdrawn(offer.Id, offer.SessionRequestId, teacherName),
+                cancellationToken);
         }
 
         return Success(entity: "تم سحب العرض");
+    }
+
+    private async Task<string?> ResolveDisplayNameAsync(int? userId)
+    {
+        if (userId == null) return null;
+        try
+        {
+            var user = await _userManager.FindByIdAsync(userId.Value.ToString());
+            if (user == null) return null;
+            var full = $"{user.FirstName} {user.LastName}".Trim();
+            return string.IsNullOrWhiteSpace(full) ? null : full;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to resolve display name for user {UserId}.", userId);
+            return null;
+        }
     }
 }

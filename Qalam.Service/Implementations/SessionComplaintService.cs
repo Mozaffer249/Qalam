@@ -25,6 +25,10 @@ public class SessionComplaintService : ISessionComplaintService
     private readonly IStoragePublicUrlProvider _storagePublicUrls;
     private readonly IComplaintResolutionOrchestrator _resolutionOrchestrator;
     private readonly ApplicationDBContext _db;
+    private readonly ITeacherRepository? _teacherRepository;
+    private readonly IStudentRepository? _studentRepository;
+    private readonly INotificationDispatcher? _dispatcher;
+    private readonly INotificationCopyFactory? _copy;
 
     public SessionComplaintService(
         ISessionComplaintRepository complaints,
@@ -34,7 +38,11 @@ public class SessionComplaintService : ISessionComplaintService
         IFileStorageService fileStorage,
         IStoragePublicUrlProvider storagePublicUrls,
         IComplaintResolutionOrchestrator resolutionOrchestrator,
-        ApplicationDBContext db)
+        ApplicationDBContext db,
+        ITeacherRepository? teacherRepository = null,
+        IStudentRepository? studentRepository = null,
+        INotificationDispatcher? dispatcher = null,
+        INotificationCopyFactory? copy = null)
     {
         _complaints = complaints;
         _schedules = schedules;
@@ -44,6 +52,10 @@ public class SessionComplaintService : ISessionComplaintService
         _storagePublicUrls = storagePublicUrls;
         _resolutionOrchestrator = resolutionOrchestrator;
         _db = db;
+        _teacherRepository = teacherRepository;
+        _studentRepository = studentRepository;
+        _dispatcher = dispatcher;
+        _copy = copy;
     }
 
     public Task<bool> HasBlockingComplaintAsync(int courseScheduleId, CancellationToken cancellationToken = default) =>
@@ -106,6 +118,19 @@ public class SessionComplaintService : ISessionComplaintService
             SessionAuditActionType.ComplaintFiled,
             new { complaintId = complaint.Id, reasonCode = reasonCode.ToString() },
             cancellationToken);
+
+        if (_dispatcher != null && _copy != null && _teacherRepository != null && teacherId > 0)
+        {
+            var teacherUserIds = await _teacherRepository.GetUserIdsByTeacherIdsAsync(
+                new[] { teacherId }, cancellationToken);
+            if (teacherUserIds.TryGetValue(teacherId, out var teacherUserId))
+            {
+                await _dispatcher.NotifyAsync(
+                    new[] { teacherUserId },
+                    _copy.ComplaintFiled(complaint.Id, courseScheduleId, studentName: null),
+                    cancellationToken);
+            }
+        }
 
         return complaint;
     }
@@ -225,6 +250,19 @@ public class SessionComplaintService : ISessionComplaintService
             SessionAuditActionType.ComplaintStatusChanged,
             new { complaintId, action = "TeacherResponded" },
             cancellationToken);
+
+        if (_dispatcher != null && _copy != null && _studentRepository != null && complaint.StudentId > 0)
+        {
+            var recipients = await _studentRepository.GetOwnerUserIdsForStudentsAsync(
+                new[] { complaint.StudentId }, cancellationToken);
+            if (recipients.Count > 0)
+            {
+                await _dispatcher.NotifyAsync(
+                    recipients,
+                    _copy.ComplaintTeacherResponded(complaint.Id, complaint.CourseScheduleId),
+                    cancellationToken);
+            }
+        }
     }
 
     public async Task HoldEarningForScheduleAsync(int courseScheduleId, CancellationToken cancellationToken = default)

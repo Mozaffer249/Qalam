@@ -13,16 +13,25 @@ public class CancelMySessionCommandHandler : ResponseHandler,
 {
     private readonly ITeacherRepository _teacherRepository;
     private readonly ICourseScheduleRepository _scheduleRepository;
+    private readonly IStudentRepository _studentRepository;
+    private readonly INotificationDispatcher _dispatcher;
+    private readonly INotificationCopyFactory _copy;
     private readonly ISessionPolicyService? _sessionPolicy;
 
     public CancelMySessionCommandHandler(
         ITeacherRepository teacherRepository,
         ICourseScheduleRepository scheduleRepository,
+        IStudentRepository studentRepository,
+        INotificationDispatcher dispatcher,
+        INotificationCopyFactory copy,
         IStringLocalizer<SharedResources> localizer,
         ISessionPolicyService? sessionPolicy = null) : base(localizer)
     {
         _teacherRepository = teacherRepository;
         _scheduleRepository = scheduleRepository;
+        _studentRepository = studentRepository;
+        _dispatcher = dispatcher;
+        _copy = copy;
         _sessionPolicy = sessionPolicy;
     }
 
@@ -56,6 +65,19 @@ public class CancelMySessionCommandHandler : ResponseHandler,
             schedule.Status = ScheduleStatus.Cancelled;
             schedule.CancellationReason = ScheduleCancellationReason.TeacherCancel;
             await _scheduleRepository.SaveChangesAsync();
+        }
+
+        if (schedule.Enrollment?.Participants is { Count: > 0 } participants)
+        {
+            var studentIds = participants.Select(p => p.StudentId).ToList();
+            var recipients = await _studentRepository.GetOwnerUserIdsForStudentsAsync(studentIds, cancellationToken);
+            if (recipients.Count > 0)
+            {
+                await _dispatcher.NotifyAsync(
+                    recipients,
+                    _copy.SessionCancelledByTeacher(schedule.Id, schedule.Enrollment?.Course?.Title, reason: null),
+                    cancellationToken);
+            }
         }
 
         return Success(entity: "Session cancelled.");

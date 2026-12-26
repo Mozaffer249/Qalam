@@ -14,16 +14,25 @@ public class CompleteMySessionCommandHandler : ResponseHandler,
     private readonly ITeacherRepository _teacherRepository;
     private readonly ICourseScheduleRepository _scheduleRepository;
     private readonly ISessionLifecycleService _lifecycleService;
+    private readonly IStudentRepository _studentRepository;
+    private readonly INotificationDispatcher _dispatcher;
+    private readonly INotificationCopyFactory _copy;
 
     public CompleteMySessionCommandHandler(
         ITeacherRepository teacherRepository,
         ICourseScheduleRepository scheduleRepository,
         ISessionLifecycleService lifecycleService,
+        IStudentRepository studentRepository,
+        INotificationDispatcher dispatcher,
+        INotificationCopyFactory copy,
         IStringLocalizer<SharedResources> localizer) : base(localizer)
     {
         _teacherRepository = teacherRepository;
         _scheduleRepository = scheduleRepository;
         _lifecycleService = lifecycleService;
+        _studentRepository = studentRepository;
+        _dispatcher = dispatcher;
+        _copy = copy;
     }
 
     public async Task<Response<string>> Handle(CompleteMySessionCommand request, CancellationToken cancellationToken)
@@ -46,6 +55,20 @@ public class CompleteMySessionCommandHandler : ResponseHandler,
             return Success(entity: "Session already completed.");
 
         await _lifecycleService.CompleteAsync(schedule, cancellationToken, completedByTeacher: true);
+
+        if (schedule.Enrollment?.Participants is { Count: > 0 } participants)
+        {
+            var studentIds = participants.Select(p => p.StudentId).ToList();
+            var recipients = await _studentRepository.GetOwnerUserIdsForStudentsAsync(studentIds, cancellationToken);
+            if (recipients.Count > 0)
+            {
+                await _dispatcher.NotifyAsync(
+                    recipients,
+                    _copy.SessionCompleted(schedule.Id, schedule.Enrollment?.Course?.Title),
+                    cancellationToken);
+            }
+        }
+
         return Success(entity: "Session completed.");
     }
 }

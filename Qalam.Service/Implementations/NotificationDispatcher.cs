@@ -163,6 +163,30 @@ public class NotificationDispatcher : INotificationDispatcher
             }
             return "invitations";
         }
+
+        if (content.Data != null)
+        {
+            if (TryGetIntString(content.Data, "offerId", out var offerId))
+                return $"offers/{offerId}";
+            if (TryGetIntString(content.Data, "enrollmentId", out var enrollmentId))
+                return $"enrollments/{enrollmentId}";
+            if (TryGetIntString(content.Data, "enrollmentRequestId", out var enrollmentRequestId))
+                return $"enrollmentRequests/{enrollmentRequestId}";
+            if (TryGetIntString(content.Data, "sessionId", out var sessionId))
+                return $"sessions/{sessionId}";
+            if (TryGetIntString(content.Data, "complaintId", out var complaintId))
+                return $"complaints/{complaintId}";
+        }
         return "notifications";
+    }
+
+    private static bool TryGetIntString(IReadOnlyDictionary<string, object?> data, string key, out string value)
+    {
+        value = string.Empty;
+        if (!data.TryGetValue(key, out var raw) || raw == null) return false;
+        var s = raw.ToString();
+        if (string.IsNullOrWhiteSpace(s)) return false;
+        value = s;
+        return true;
     }
 }

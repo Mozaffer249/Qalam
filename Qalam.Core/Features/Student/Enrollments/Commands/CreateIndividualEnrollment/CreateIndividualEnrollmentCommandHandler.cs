@@ -33,6 +33,9 @@ public class CreateIndividualEnrollmentCommandHandler : ResponseHandler,
     private readonly IPricingSnapshotWriter _pricingSnapshotWriter;
     private readonly IPricingMarketResolver _marketResolver;
     private readonly IFreeSessionPolicyService _freeSessionPolicy;
+    private readonly ITeacherRepository _teacherRepository;
+    private readonly INotificationDispatcher _dispatcher;
+    private readonly INotificationCopyFactory _copy;
     private readonly EnrollmentSettings _settings;
     private readonly ILrsDispatchService? _lrsDispatch;
 
@@ -51,11 +54,17 @@ public class CreateIndividualEnrollmentCommandHandler : ResponseHandler,
         IPricingSnapshotWriter pricingSnapshotWriter,
         IPricingMarketResolver marketResolver,
         IFreeSessionPolicyService freeSessionPolicy,
+        ITeacherRepository teacherRepository,
+        INotificationDispatcher dispatcher,
+        INotificationCopyFactory copy,
         IOptions<EnrollmentSettings> settings,
         IStringLocalizer<SharedResources> localizer,
         ILrsDispatchService? lrsDispatch = null) : base(localizer)
     {
         _lrsDispatch = lrsDispatch;
+        _teacherRepository = teacherRepository;
+        _dispatcher = dispatcher;
+        _copy = copy;
         _studentRepository = studentRepository;
         _courseRepository = courseRepository;
         _enrollmentRepository = enrollmentRepository;
@@ -523,6 +532,15 @@ public class CreateIndividualEnrollmentCommandHandler : ResponseHandler,
         var canPay = enrollment.AmountDue > 0
                      && enrollment.EnrollmentStatus == EnrollmentStatus.PendingPayment
                      && payParticipantId.HasValue;
+
+        var teacherUserIds = await _teacherRepository.GetUserIdsByTeacherIdsAsync(new[] { course.TeacherId }, cancellationToken);
+        if (teacherUserIds.TryGetValue(course.TeacherId, out var teacherUserId))
+        {
+            await _dispatcher.NotifyAsync(
+                new[] { teacherUserId },
+                _copy.EnrollmentCreated(enrollment.Id, studentName: null, courseTitle: course.Title),
+                cancellationToken);
+        }
 
         return Success(entity: new CreateIndividualEnrollmentResultDto
         {

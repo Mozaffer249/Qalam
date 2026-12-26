@@ -19,6 +19,8 @@ public class RespondToGroupEnrollmentInviteCommandHandler : ResponseHandler,
     private readonly IGuardianRepository _guardianRepository;
     private readonly IEnrollmentRepository _enrollmentRepository;
     private readonly IEnrollmentApprovalService _approvalService;
+    private readonly INotificationDispatcher _dispatcher;
+    private readonly INotificationCopyFactory _copy;
     private readonly EnrollmentSettings _settings;
 
     public RespondToGroupEnrollmentInviteCommandHandler(
@@ -27,6 +29,8 @@ public class RespondToGroupEnrollmentInviteCommandHandler : ResponseHandler,
         IGuardianRepository guardianRepository,
         IEnrollmentRepository enrollmentRepository,
         IEnrollmentApprovalService approvalService,
+        INotificationDispatcher dispatcher,
+        INotificationCopyFactory copy,
         IOptions<EnrollmentSettings> settings,
         IStringLocalizer<SharedResources> localizer) : base(localizer)
     {
@@ -35,6 +39,8 @@ public class RespondToGroupEnrollmentInviteCommandHandler : ResponseHandler,
         _guardianRepository = guardianRepository;
         _enrollmentRepository = enrollmentRepository;
         _approvalService = approvalService;
+        _dispatcher = dispatcher;
+        _copy = copy;
         _settings = settings.Value;
     }
 
@@ -100,6 +106,14 @@ public class RespondToGroupEnrollmentInviteCommandHandler : ResponseHandler,
         groupMember.ConfirmedByUserId = request.UserId;
 
         await _requestRepository.SaveChangesAsync();
+
+        var copyContent = request.Data.Decision == GroupMemberConfirmationStatus.Confirmed
+            ? _copy.EnrollmentInviteAccepted(enrollmentRequest.Id, inviteeName: null, courseTitle: enrollmentRequest.Course?.Title)
+            : _copy.EnrollmentInviteDeclined(enrollmentRequest.Id, inviteeName: null, courseTitle: enrollmentRequest.Course?.Title);
+        await _dispatcher.NotifyAsync(
+            new[] { enrollmentRequest.RequestedByUserId },
+            copyContent,
+            cancellationToken);
 
         // Fixed-course finalization: once every invitee has responded, the auto-approved request
         // crystallizes into a CourseGroupEnrollment in PendingPayment.

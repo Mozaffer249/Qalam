@@ -13,16 +13,22 @@ public class ActivateTeacherAccountCommandHandler : ResponseHandler,
 {
     private readonly ITeacherRegistrationCompletionService _completionService;
     private readonly ITeacherRepository _teacherRepository;
+    private readonly INotificationDispatcher _dispatcher;
+    private readonly INotificationCopyFactory _copy;
     private readonly ILogger<ActivateTeacherAccountCommandHandler> _logger;
 
     public ActivateTeacherAccountCommandHandler(
         ITeacherRegistrationCompletionService completionService,
         ITeacherRepository teacherRepository,
+        INotificationDispatcher dispatcher,
+        INotificationCopyFactory copy,
         ILogger<ActivateTeacherAccountCommandHandler> logger,
         IStringLocalizer<SharedResources> localizer) : base(localizer)
     {
         _completionService = completionService;
         _teacherRepository = teacherRepository;
+        _dispatcher = dispatcher;
+        _copy = copy;
         _logger = logger;
     }
 
@@ -42,6 +48,16 @@ public class ActivateTeacherAccountCommandHandler : ResponseHandler,
 
             if (!success)
                 return BadRequest<string>(errorMessage ?? "Teacher account cannot be activated.");
+
+            var teacherUserIds = await _teacherRepository.GetUserIdsByTeacherIdsAsync(
+                new[] { request.TeacherId }, cancellationToken);
+            if (teacherUserIds.TryGetValue(request.TeacherId, out var teacherUserId))
+            {
+                await _dispatcher.NotifyAsync(
+                    new[] { teacherUserId },
+                    _copy.TeacherAccountActivated(),
+                    cancellationToken);
+            }
 
             return Success<string>("Teacher account activated successfully.");
         }

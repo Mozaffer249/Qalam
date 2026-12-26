@@ -33,6 +33,9 @@ public class RequestCourseEnrollmentCommandHandler : ResponseHandler,
     private readonly IPricingMarketResolver _marketResolver;
     private readonly IPricingSnapshotWriter _pricingSnapshotWriter;
     private readonly IFreeSessionPolicyService _freeSessionPolicy;
+    private readonly ITeacherRepository _teacherRepository;
+    private readonly INotificationDispatcher _dispatcher;
+    private readonly INotificationCopyFactory _copy;
     private readonly EnrollmentSettings _settings;
 
     public RequestCourseEnrollmentCommandHandler(
@@ -51,6 +54,9 @@ public class RequestCourseEnrollmentCommandHandler : ResponseHandler,
         IPricingMarketResolver marketResolver,
         IPricingSnapshotWriter pricingSnapshotWriter,
         IFreeSessionPolicyService freeSessionPolicy,
+        ITeacherRepository teacherRepository,
+        INotificationDispatcher dispatcher,
+        INotificationCopyFactory copy,
         IOptions<EnrollmentSettings> settings,
         IStringLocalizer<SharedResources> localizer) : base(localizer)
     {
@@ -69,6 +75,9 @@ public class RequestCourseEnrollmentCommandHandler : ResponseHandler,
         _marketResolver = marketResolver;
         _pricingSnapshotWriter = pricingSnapshotWriter;
         _freeSessionPolicy = freeSessionPolicy;
+        _teacherRepository = teacherRepository;
+        _dispatcher = dispatcher;
+        _copy = copy;
         _settings = settings.Value;
     }
 
@@ -598,6 +607,15 @@ public class RequestCourseEnrollmentCommandHandler : ResponseHandler,
             result.IsFreeTrialEligible, enrollmentRequest.EstimatedTotalPrice, hourly, firstMinutes);
         result.FreeSessionCredit = credit;
         result.AmountDue = due;
+
+        var teacherUserIds = await _teacherRepository.GetUserIdsByTeacherIdsAsync(new[] { course.TeacherId }, cancellationToken);
+        if (teacherUserIds.TryGetValue(course.TeacherId, out var teacherUserId))
+        {
+            await _dispatcher.NotifyAsync(
+                new[] { teacherUserId },
+                _copy.NewEnrollmentRequest(enrollmentRequest.Id, studentName: null, courseTitle: course.Title),
+                cancellationToken);
+        }
 
         return Success(entity: result);
     }

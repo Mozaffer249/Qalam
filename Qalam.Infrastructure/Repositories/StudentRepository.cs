@@ -41,6 +41,34 @@ public class StudentRepository : GenericRepositoryAsync<Student>, IStudentReposi
         return !await query.AnyAsync();
     }
 
+    public async Task<List<int>> GetOwnerUserIdsForStudentsAsync(
+        IReadOnlyCollection<int> studentIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (studentIds.Count == 0) return new List<int>();
+
+        var rows = await _students
+            .AsNoTracking()
+            .Where(s => studentIds.Contains(s.Id))
+            .Select(s => new
+            {
+                s.UserId,
+                GuardianUserId = s.Guardian != null ? s.Guardian.UserId : null
+            })
+            .ToListAsync(cancellationToken);
+
+        var result = new HashSet<int>();
+        foreach (var r in rows)
+        {
+            if (r.GuardianUserId.HasValue && r.GuardianUserId.Value > 0)
+                result.Add(r.GuardianUserId.Value);
+            else if (r.UserId > 0)
+                result.Add(r.UserId);
+        }
+
+        return result.ToList();
+    }
+
     public async Task<List<Student>> GetChildrenByGuardianIdAsync(int guardianId)
     {
         return await _students

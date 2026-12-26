@@ -6,6 +6,7 @@ using Qalam.Core.Resources.Shared;
 using Qalam.Data.Entity.Common.Enums;
 using Qalam.Data.Helpers;
 using Qalam.Infrastructure.Abstracts;
+using Qalam.Service.Abstracts;
 
 namespace Qalam.Core.Features.Teacher.Sessions.Commands.StartMySession;
 
@@ -14,16 +15,25 @@ public class StartMySessionCommandHandler : ResponseHandler,
 {
     private readonly ITeacherRepository _teacherRepository;
     private readonly ICourseScheduleRepository _scheduleRepository;
+    private readonly IStudentRepository _studentRepository;
+    private readonly INotificationDispatcher _dispatcher;
+    private readonly INotificationCopyFactory _copy;
     private readonly SessionSettings _sessionSettings;
 
     public StartMySessionCommandHandler(
         ITeacherRepository teacherRepository,
         ICourseScheduleRepository scheduleRepository,
+        IStudentRepository studentRepository,
+        INotificationDispatcher dispatcher,
+        INotificationCopyFactory copy,
         IOptions<SessionSettings> sessionSettings,
         IStringLocalizer<SharedResources> localizer) : base(localizer)
     {
         _teacherRepository = teacherRepository;
         _scheduleRepository = scheduleRepository;
+        _studentRepository = studentRepository;
+        _dispatcher = dispatcher;
+        _copy = copy;
         _sessionSettings = sessionSettings.Value;
     }
 
@@ -53,6 +63,19 @@ public class StartMySessionCommandHandler : ResponseHandler,
         schedule.Status = ScheduleStatus.InProgress;
         schedule.StartedAt = DateTime.UtcNow;
         await _scheduleRepository.SaveChangesAsync();
+
+        if (schedule.Enrollment?.Participants is { Count: > 0 } participants)
+        {
+            var studentIds = participants.Select(p => p.StudentId).ToList();
+            var recipients = await _studentRepository.GetOwnerUserIdsForStudentsAsync(studentIds, cancellationToken);
+            if (recipients.Count > 0)
+            {
+                await _dispatcher.NotifyAsync(
+                    recipients,
+                    _copy.SessionStarted(schedule.Id, schedule.Enrollment?.Course?.Title),
+                    cancellationToken);
+            }
+        }
 
         return Success(entity: "Session started.");
     }

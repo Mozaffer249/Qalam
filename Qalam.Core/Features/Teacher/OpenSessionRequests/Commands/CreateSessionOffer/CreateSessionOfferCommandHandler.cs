@@ -32,8 +32,9 @@ public class CreateSessionOfferCommandHandler : ResponseHandler,
     private readonly IPricingMarketResolver _marketResolver;
     private readonly IPricingSnapshotWriter _pricingSnapshotWriter;
     private readonly IPricingSnapshotRepository _snapshotRepo;
-    private readonly IRabbitMQService _rabbitMq;
     private readonly UserManager<User> _userManager;
+    private readonly INotificationDispatcher _dispatcher;
+    private readonly INotificationCopyFactory _copy;
     private readonly OpenSessionRequestSettings _osrSettings;
     private readonly ILogger<CreateSessionOfferCommandHandler> _logger;
 
@@ -49,8 +50,9 @@ public class CreateSessionOfferCommandHandler : ResponseHandler,
         IPricingMarketResolver marketResolver,
         IPricingSnapshotWriter pricingSnapshotWriter,
         IPricingSnapshotRepository snapshotRepo,
-        IRabbitMQService rabbitMq,
         UserManager<User> userManager,
+        INotificationDispatcher dispatcher,
+        INotificationCopyFactory copy,
         IOptions<OpenSessionRequestSettings> osrSettings,
         ILogger<CreateSessionOfferCommandHandler> logger) : base(localizer)
     {
@@ -64,8 +66,9 @@ public class CreateSessionOfferCommandHandler : ResponseHandler,
         _marketResolver = marketResolver;
         _pricingSnapshotWriter = pricingSnapshotWriter;
         _snapshotRepo = snapshotRepo;
-        _rabbitMq = rabbitMq;
         _userManager = userManager;
+        _dispatcher = dispatcher;
+        _copy = copy;
         _osrSettings = osrSettings.Value;
         _logger = logger;
     }
@@ -240,30 +243,30 @@ public class CreateSessionOfferCommandHandler : ResponseHandler,
             _logger.LogWarning(ex, "Failed to post system message for new offer {OfferId}.", offer.Id);
         }
 
-        await TryNotifyRequesterAsync(summary.RequestedByUserId);
+        var teacherName = await ResolveDisplayNameAsync(teacher.UserId);
+        await _dispatcher.NotifyAsync(
+            new[] { summary.RequestedByUserId },
+            _copy.OfferReceived(offer.Id, request.Data.SessionRequestId, teacherName, offerPrice, null),
+            cancellationToken);
 
         var detail = await _offerRepo.GetTeacherDetailDtoAsync(offer.Id, teacher.Id, cancellationToken);
         return Created(entity: detail!);
     }
 
-    private async Task TryNotifyRequesterAsync(int requestedByUserId)
+    private async Task<string?> ResolveDisplayNameAsync(int? userId)
     {
+        if (userId == null) return null;
         try
         {
-            var user = await _userManager.FindByIdAsync(requestedByUserId.ToString());
-            if (user?.Email == null) return;
-
-            await _rabbitMq.QueueEmailAsync(new EmailMessage
-            {
-                To = user.Email,
-                Subject = "عرض جديد على طلب جلساتك",
-                Body = "وصلك عرض جديد من معلم. افتح قائمة \"العروض\" لمراجعة التفاصيل.",
-                QueuedAt = DateTime.UtcNow
-            });
+            var user = await _userManager.FindByIdAsync(userId.Value.ToString());
+            if (user == null) return null;
+            var full = $"{user.FirstName} {user.LastName}".Trim();
+            return string.IsNullOrWhiteSpace(full) ? null : full;
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to email requester {UserId} about a new offer.", requestedByUserId);
+            _logger.LogWarning(ex, "Failed to resolve display name for user {UserId}.", userId);
+            return null;
         }
     }
 }

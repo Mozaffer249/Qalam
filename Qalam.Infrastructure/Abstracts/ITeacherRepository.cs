@@ -66,6 +66,14 @@ public interface ITeacherRepository : IGenericRepositoryAsync<Teacher>
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Batch projection for notification fan-out: TeacherId → linked UserId for the given ids.
+    /// Teachers whose <see cref="Data.Entity.Teacher.Teacher.UserId"/> is null are omitted.
+    /// </summary>
+    Task<Dictionary<int, int>> GetUserIdsByTeacherIdsAsync(
+        IReadOnlyCollection<int> teacherIds,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Student-facing recommendation: top <paramref name="take"/> teachers narrowed by the student's
     /// profile (DomainId / LevelId / GradeId, when present). Filters: Teacher.Status == Active and
     /// IsActive. Ordered by RatingAverage DESC, approved-reviews count DESC, CreatedAt DESC.

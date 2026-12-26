@@ -17,6 +17,8 @@ public class SessionReviewService : ISessionReviewService
     private readonly ApplicationDBContext _context;
     private readonly ILogger<SessionReviewService> _logger;
     private readonly ILrsDispatchService? _lrsDispatch;
+    private readonly INotificationDispatcher? _dispatcher;
+    private readonly INotificationCopyFactory? _copy;
 
     public SessionReviewService(
         IStudentRepository studentRepository,
@@ -24,7 +26,9 @@ public class SessionReviewService : ISessionReviewService
         ITeacherRepository teacherRepository,
         ApplicationDBContext context,
         ILogger<SessionReviewService> logger,
-        ILrsDispatchService? lrsDispatch = null)
+        ILrsDispatchService? lrsDispatch = null,
+        INotificationDispatcher? dispatcher = null,
+        INotificationCopyFactory? copy = null)
     {
         _studentRepository = studentRepository;
         _scheduleRepository = scheduleRepository;
@@ -32,6 +36,8 @@ public class SessionReviewService : ISessionReviewService
         _context = context;
         _logger = logger;
         _lrsDispatch = lrsDispatch;
+        _dispatcher = dispatcher;
+        _copy = copy;
     }
 
     public async Task<(bool Ok, string Message, bool Forbidden, bool NotFound)> SubmitStudentReviewAsync(
@@ -92,6 +98,29 @@ public class SessionReviewService : ISessionReviewService
         _logger.LogInformation(
             "Student {StudentId} reviewed CourseSchedule {ScheduleId} for teacher {TeacherId}.",
             student.Id, courseScheduleId, teacherId.Value);
+
+        if (_dispatcher != null && _copy != null)
+        {
+            try
+            {
+                var teacherUserIds = await _teacherRepository.GetUserIdsByTeacherIdsAsync(
+                    new[] { teacherId.Value }, cancellationToken);
+                if (teacherUserIds.TryGetValue(teacherId.Value, out var teacherUserId))
+                {
+                    await _dispatcher.NotifyAsync(
+                        new[] { teacherUserId },
+                        _copy.FeedbackReceived(courseScheduleId, studentName: null,
+                            courseTitle: schedule.Enrollment?.Course?.Title, rating),
+                        cancellationToken);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex,
+                    "Failed to dispatch feedback-received notification for teacher {TeacherId}, session {ScheduleId}.",
+                    teacherId.Value, courseScheduleId);
+            }
+        }
 
         if (_lrsDispatch != null)
         {

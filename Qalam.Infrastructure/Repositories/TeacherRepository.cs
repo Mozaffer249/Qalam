@@ -567,6 +567,21 @@ public class TeacherRepository : GenericRepositoryAsync<Teacher>, ITeacherReposi
         return rows.Select(r => (r.Id, r.Email)).ToList();
     }
 
+    public async Task<Dictionary<int, int>> GetUserIdsByTeacherIdsAsync(
+        IReadOnlyCollection<int> teacherIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (teacherIds.Count == 0) return new Dictionary<int, int>();
+
+        var rows = await _teachers
+            .AsNoTracking()
+            .Where(t => teacherIds.Contains(t.Id) && t.UserId != null)
+            .Select(t => new { t.Id, UserId = t.UserId!.Value })
+            .ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(r => r.Id, r => r.UserId);
+    }
+
     public async Task<List<(int TeacherId, string? Email, string? PhoneNumber)>> GetContactInfoByTeacherIdsAsync(
         IReadOnlyCollection<int> teacherIds,
         CancellationToken cancellationToken = default)

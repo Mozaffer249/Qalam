@@ -6,7 +6,9 @@ using Qalam.Core.Resources.Shared;
 using Qalam.Data.DTOs.Teacher;
 using Qalam.Data.Entity.Common.Enums;
 using Qalam.Data.Entity.Course;
+using Qalam.Data.Helpers;
 using Qalam.Infrastructure.Abstracts;
+using Qalam.Service.Abstracts;
 
 namespace Qalam.Core.Features.Teacher.Sessions.Commands.RescheduleMySession;
 
@@ -16,16 +18,25 @@ public class RescheduleMySessionCommandHandler : ResponseHandler,
     private readonly ITeacherRepository _teacherRepository;
     private readonly ICourseScheduleRepository _scheduleRepository;
     private readonly ITeacherAvailabilityRepository _availabilityRepository;
+    private readonly IStudentRepository _studentRepository;
+    private readonly INotificationDispatcher _dispatcher;
+    private readonly INotificationCopyFactory _copy;
 
     public RescheduleMySessionCommandHandler(
         ITeacherRepository teacherRepository,
         ICourseScheduleRepository scheduleRepository,
         ITeacherAvailabilityRepository availabilityRepository,
+        IStudentRepository studentRepository,
+        INotificationDispatcher dispatcher,
+        INotificationCopyFactory copy,
         IStringLocalizer<SharedResources> localizer) : base(localizer)
     {
         _teacherRepository = teacherRepository;
         _scheduleRepository = scheduleRepository;
         _availabilityRepository = availabilityRepository;
+        _studentRepository = studentRepository;
+        _dispatcher = dispatcher;
+        _copy = copy;
     }
 
     public async Task<Response<RescheduleMySessionResultDto>> Handle(
@@ -95,6 +106,22 @@ public class RescheduleMySessionCommandHandler : ResponseHandler,
             await _scheduleRepository.AddAsync(replacement);
             await _scheduleRepository.SaveChangesAsync();
             await _scheduleRepository.CommitAsync();
+
+            if (schedule.Enrollment?.Participants is { Count: > 0 } participants)
+            {
+                var studentIds = participants.Select(p => p.StudentId).ToList();
+                var recipients = await _studentRepository.GetOwnerUserIdsForStudentsAsync(studentIds, cancellationToken);
+                if (recipients.Count > 0)
+                {
+                    await _dispatcher.NotifyAsync(
+                        recipients,
+                        _copy.SessionRescheduled(
+                            replacement.Id,
+                            schedule.Enrollment?.Course?.Title,
+                            PlatformTime.ToUtc(request.NewDate, availability.TimeSlot.StartTime)),
+                        cancellationToken);
+                }
+            }
 
             return Success(entity: new RescheduleMySessionResultDto
             {

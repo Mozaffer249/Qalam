@@ -17,18 +17,24 @@ public class ApproveEnrollmentRequestCommandHandler : ResponseHandler,
     private readonly ITeacherRepository _teacherRepository;
     private readonly ICourseEnrollmentRequestRepository _requestRepository;
     private readonly IEnrollmentApprovalService _approvalService;
+    private readonly INotificationDispatcher _dispatcher;
+    private readonly INotificationCopyFactory _copy;
     private readonly EnrollmentSettings _settings;
 
     public ApproveEnrollmentRequestCommandHandler(
         ITeacherRepository teacherRepository,
         ICourseEnrollmentRequestRepository requestRepository,
         IEnrollmentApprovalService approvalService,
+        INotificationDispatcher dispatcher,
+        INotificationCopyFactory copy,
         IOptions<EnrollmentSettings> settings,
         IStringLocalizer<SharedResources> localizer) : base(localizer)
     {
         _teacherRepository = teacherRepository;
         _requestRepository = requestRepository;
         _approvalService = approvalService;
+        _dispatcher = dispatcher;
+        _copy = copy;
         _settings = settings.Value;
     }
 
@@ -75,6 +81,11 @@ public class ApproveEnrollmentRequestCommandHandler : ResponseHandler,
             await _requestRepository.SaveChangesAsync();
 
             await _requestRepository.CommitAsync();
+
+            await _dispatcher.NotifyAsync(
+                new[] { enrollmentRequest.RequestedByUserId },
+                _copy.EnrollmentApproved(enrollmentRequest.Id, enrollmentRequest.Course?.Title),
+                cancellationToken);
 
             return Success<string>(entity: $"Enrollment request approved. Payment deadline: {paymentDeadline:u}");
         }

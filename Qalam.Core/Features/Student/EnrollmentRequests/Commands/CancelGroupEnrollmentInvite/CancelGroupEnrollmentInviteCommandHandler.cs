@@ -17,18 +17,27 @@ public class CancelGroupEnrollmentInviteCommandHandler : ResponseHandler,
     private readonly ICourseEnrollmentRequestRepository _requestRepository;
     private readonly IEnrollmentRepository _enrollmentRepository;
     private readonly IEnrollmentApprovalService _approvalService;
+    private readonly IStudentRepository _studentRepository;
+    private readonly INotificationDispatcher _dispatcher;
+    private readonly INotificationCopyFactory _copy;
     private readonly EnrollmentSettings _settings;
 
     public CancelGroupEnrollmentInviteCommandHandler(
         ICourseEnrollmentRequestRepository requestRepository,
         IEnrollmentRepository enrollmentRepository,
         IEnrollmentApprovalService approvalService,
+        IStudentRepository studentRepository,
+        INotificationDispatcher dispatcher,
+        INotificationCopyFactory copy,
         IOptions<EnrollmentSettings> settings,
         IStringLocalizer<SharedResources> localizer) : base(localizer)
     {
         _requestRepository = requestRepository;
         _enrollmentRepository = enrollmentRepository;
         _approvalService = approvalService;
+        _studentRepository = studentRepository;
+        _dispatcher = dispatcher;
+        _copy = copy;
         _settings = settings.Value;
     }
 
@@ -70,6 +79,18 @@ public class CancelGroupEnrollmentInviteCommandHandler : ResponseHandler,
         groupMember.ConfirmedByUserId = request.UserId;
 
         await _requestRepository.SaveChangesAsync();
+
+        var invitee = await _studentRepository.GetTableNoTracking()
+            .Include(s => s.Guardian)
+            .FirstOrDefaultAsync(s => s.Id == request.StudentId, cancellationToken);
+        var inviteeUserId = invitee?.Guardian?.UserId ?? invitee?.UserId;
+        if (inviteeUserId.HasValue)
+        {
+            await _dispatcher.NotifyAsync(
+                new[] { inviteeUserId.Value },
+                _copy.EnrollmentInviteCancelled(enrollmentRequest.Id, courseTitle: enrollmentRequest.Course?.Title),
+                cancellationToken);
+        }
 
         // Fixed: when last pending invite cleared, finalize enrollment for Confirmed members.
         if (!enrollmentRequest.Course.IsFlexible

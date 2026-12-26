@@ -65,6 +65,8 @@ public class OpenSessionRequestLifecycleService : BackgroundService
         var teacherRepo = scope.ServiceProvider.GetRequiredService<ITeacherRepository>();
         var rabbitMq = scope.ServiceProvider.GetRequiredService<IRabbitMQService>();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        var dispatcher = scope.ServiceProvider.GetRequiredService<INotificationDispatcher>();
+        var copy = scope.ServiceProvider.GetRequiredService<INotificationCopyFactory>();
 
         var now = DateTime.UtcNow;
 
@@ -127,26 +129,13 @@ public class OpenSessionRequestLifecycleService : BackgroundService
                 {
                     var offer = await offerRepo.GetByIdAsync(offerId);
                     if (offer == null) continue;
-                    var summary = await requestRepo.GetStatusSummaryAsync(offer.SessionRequestId, ct);
 
-                    var teacherEmails = await teacherRepo.GetEmailsByTeacherIdsAsync(new[] { offer.TeacherId }, ct);
-                    foreach (var (_, teacherEmail) in teacherEmails)
+                    var teacherUserIds = await teacherRepo.GetUserIdsByTeacherIdsAsync(new[] { offer.TeacherId }, ct);
+                    if (teacherUserIds.TryGetValue(offer.TeacherId, out var teacherUserId))
                     {
-                        await rabbitMq.QueueEmailAsync(new EmailMessage
-                        {
-                            To = teacherEmail,
-                            Subject = "انتهت صلاحية عرضك",
-                            Body = "انتهت صلاحية أحد عروضك المعلقة. يمكنك مراجعة قائمة عروضك للتفاصيل.",
-                            QueuedAt = DateTime.UtcNow
-                        });
-                    }
-
-                    if (summary != null)
-                    {
-                        await TryEmailUserAsync(
-                            userManager, rabbitMq, summary.RequestedByUserId,
-                            "انتهت صلاحية عرض على طلب جلساتك",
-                            "انتهت صلاحية أحد العروض على طلبك. افتح قائمة العروض لاتخاذ القرار.",
+                        await dispatcher.NotifyAsync(
+                            new[] { teacherUserId },
+                            copy.OfferAutoRejected(offer.Id, offer.SessionRequestId),
                             ct);
                     }
                 }

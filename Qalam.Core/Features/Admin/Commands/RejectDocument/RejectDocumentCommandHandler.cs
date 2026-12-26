@@ -14,16 +14,25 @@ public class RejectDocumentCommandHandler : ResponseHandler,
 {
 	private readonly ITeacherDocumentRepository _documentRepository;
 	private readonly ITeacherRegistrationCompletionService _completionService;
+	private readonly ITeacherRepository _teacherRepository;
+	private readonly INotificationDispatcher _dispatcher;
+	private readonly INotificationCopyFactory _copy;
 	private readonly ILogger<RejectDocumentCommandHandler> _logger;
 
 	public RejectDocumentCommandHandler(
 		ITeacherDocumentRepository documentRepository,
 		ITeacherRegistrationCompletionService completionService,
+		ITeacherRepository teacherRepository,
+		INotificationDispatcher dispatcher,
+		INotificationCopyFactory copy,
 		ILogger<RejectDocumentCommandHandler> logger,
 		IStringLocalizer<SharedResources> localizer) : base(localizer)
 	{
 		_documentRepository = documentRepository;
 		_completionService = completionService;
+		_teacherRepository = teacherRepository;
+		_dispatcher = dispatcher;
+		_copy = copy;
 		_logger = logger;
 	}
 
@@ -74,6 +83,16 @@ public class RejectDocumentCommandHandler : ResponseHandler,
 				request.DocumentId,
 				request.UserId,
 				request.Reason);
+
+			var teacherUserIds = await _teacherRepository.GetUserIdsByTeacherIdsAsync(
+				new[] { request.TeacherId }, cancellationToken);
+			if (teacherUserIds.TryGetValue(request.TeacherId, out var teacherUserId))
+			{
+				await _dispatcher.NotifyAsync(
+					new[] { teacherUserId },
+					_copy.TeacherDocumentRejected(document.Id, document.CertificateTitle, request.Reason),
+					cancellationToken);
+			}
 
 			return Success<string>("Document rejected successfully. Teacher will be notified to re-upload.");
 		}

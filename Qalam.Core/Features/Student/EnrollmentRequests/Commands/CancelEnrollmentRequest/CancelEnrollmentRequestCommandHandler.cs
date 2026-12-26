@@ -5,6 +5,7 @@ using Qalam.Core.Bases;
 using Qalam.Core.Resources.Shared;
 using Qalam.Data.Entity.Common.Enums;
 using Qalam.Infrastructure.Abstracts;
+using Qalam.Service.Abstracts;
 
 namespace Qalam.Core.Features.Student.EnrollmentRequests.Commands.CancelEnrollmentRequest;
 
@@ -13,14 +14,23 @@ public class CancelEnrollmentRequestCommandHandler : ResponseHandler,
 {
     private readonly ICourseEnrollmentRequestRepository _requestRepository;
     private readonly IEnrollmentRepository _enrollmentRepository;
+    private readonly ITeacherRepository _teacherRepository;
+    private readonly INotificationDispatcher _dispatcher;
+    private readonly INotificationCopyFactory _copy;
 
     public CancelEnrollmentRequestCommandHandler(
         ICourseEnrollmentRequestRepository requestRepository,
         IEnrollmentRepository enrollmentRepository,
+        ITeacherRepository teacherRepository,
+        INotificationDispatcher dispatcher,
+        INotificationCopyFactory copy,
         IStringLocalizer<SharedResources> localizer) : base(localizer)
     {
         _requestRepository = requestRepository;
         _enrollmentRepository = enrollmentRepository;
+        _teacherRepository = teacherRepository;
+        _dispatcher = dispatcher;
+        _copy = copy;
     }
 
     public async Task<Response<string>> Handle(
@@ -29,6 +39,7 @@ public class CancelEnrollmentRequestCommandHandler : ResponseHandler,
     {
         var enrollmentRequest = await _requestRepository.GetTableAsTracking()
             .Include(r => r.GroupMembers)
+            .Include(r => r.Course)
             .FirstOrDefaultAsync(r => r.Id == request.EnrollmentRequestId, cancellationToken);
 
         if (enrollmentRequest == null)
@@ -71,6 +82,20 @@ public class CancelEnrollmentRequestCommandHandler : ResponseHandler,
 
         enrollmentRequest.Status = RequestStatus.Cancelled;
         await _requestRepository.SaveChangesAsync();
+
+        if (enrollmentRequest.Course != null)
+        {
+            var teacherUserIds = await _teacherRepository.GetUserIdsByTeacherIdsAsync(
+                new[] { enrollmentRequest.Course.TeacherId }, cancellationToken);
+            if (teacherUserIds.TryGetValue(enrollmentRequest.Course.TeacherId, out var teacherUserId))
+            {
+                await _dispatcher.NotifyAsync(
+                    new[] { teacherUserId },
+                    _copy.EnrollmentRequestCancelled(enrollmentRequest.Id, studentName: null, courseTitle: enrollmentRequest.Course.Title),
+                    cancellationToken);
+            }
+        }
+
         return Success<string>(entity: "Enrollment request cancelled.");
     }
 }

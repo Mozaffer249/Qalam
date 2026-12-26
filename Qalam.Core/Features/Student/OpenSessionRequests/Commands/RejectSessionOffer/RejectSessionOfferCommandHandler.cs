@@ -1,11 +1,13 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Logging;
 using Qalam.Core.Bases;
 using Qalam.Core.Features.Student.OpenSessionRequests.Services;
 using Qalam.Core.Resources.Shared;
 using Qalam.Data.Entity.Common.Enums;
 using Qalam.Infrastructure.context;
+using Qalam.Service.Abstracts;
 
 namespace Qalam.Core.Features.Student.OpenSessionRequests.Commands.RejectSessionOffer;
 
@@ -14,14 +16,23 @@ public class RejectSessionOfferCommandHandler
 {
     private readonly ApplicationDBContext _db;
     private readonly IOpenSessionRequestAccessGuard _accessGuard;
+    private readonly INotificationDispatcher _dispatcher;
+    private readonly INotificationCopyFactory _copy;
+    private readonly ILogger<RejectSessionOfferCommandHandler> _logger;
 
     public RejectSessionOfferCommandHandler(
         IStringLocalizer<SharedResources> sharedLocalizer,
         ApplicationDBContext db,
-        IOpenSessionRequestAccessGuard accessGuard) : base(sharedLocalizer)
+        IOpenSessionRequestAccessGuard accessGuard,
+        INotificationDispatcher dispatcher,
+        INotificationCopyFactory copy,
+        ILogger<RejectSessionOfferCommandHandler> logger) : base(sharedLocalizer)
     {
         _db = db;
         _accessGuard = accessGuard;
+        _dispatcher = dispatcher;
+        _copy = copy;
+        _logger = logger;
     }
 
     public async Task<Response<string>> Handle(
@@ -84,6 +95,39 @@ public class RejectSessionOfferCommandHandler
         }
 
         await _db.SaveChangesAsync(cancellationToken);
+        await NotifyTeacherAsync(offer.TeacherId, offer.Id, offer.SessionRequestId, request.UserId, offer.RejectionReason, cancellationToken);
         return Success(entity: "تم رفض العرض");
+    }
+
+    private async Task NotifyTeacherAsync(
+        int teacherId,
+        int offerId,
+        int requestId,
+        int studentUserId,
+        string? reason,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var teacherUserId = await _db.Teachers.AsNoTracking()
+                .Where(t => t.Id == teacherId)
+                .Select(t => (int?)t.UserId)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (teacherUserId == null) return;
+
+            var studentName = await _db.Users.AsNoTracking()
+                .Where(u => u.Id == studentUserId)
+                .Select(u => (u.FirstName ?? "") + " " + (u.LastName ?? ""))
+                .FirstOrDefaultAsync(cancellationToken);
+
+            await _dispatcher.NotifyAsync(
+                new[] { teacherUserId.Value },
+                _copy.OfferRejected(offerId, requestId, studentName?.Trim(), reason),
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to notify teacher about offer reject for offer {OfferId}.", offerId);
+        }
     }
 }

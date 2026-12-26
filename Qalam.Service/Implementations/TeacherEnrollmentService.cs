@@ -29,6 +29,8 @@ public class TeacherEnrollmentService : ITeacherEnrollmentService
     private readonly UserManager<User> _userManager;
     private readonly IChatEmailNotifier _chatEmail;
     private readonly IUserPushFanoutService? _pushFanout;
+    private readonly INotificationDispatcher? _dispatcher;
+    private readonly INotificationCopyFactory? _copy;
     private readonly PaymentSettings _paymentSettings;
     private readonly SessionSettings _sessionSettings;
     private readonly ILogger<TeacherEnrollmentService> _logger;
@@ -45,7 +47,9 @@ public class TeacherEnrollmentService : ITeacherEnrollmentService
         IOptions<PaymentSettings> paymentSettings,
         IOptions<SessionSettings> sessionSettings,
         ILogger<TeacherEnrollmentService> logger,
-        IUserPushFanoutService? pushFanout = null)
+        IUserPushFanoutService? pushFanout = null,
+        INotificationDispatcher? dispatcher = null,
+        INotificationCopyFactory? copy = null)
     {
         _teacherRepository = teacherRepository;
         _courseRepository = courseRepository;
@@ -56,6 +60,8 @@ public class TeacherEnrollmentService : ITeacherEnrollmentService
         _userManager = userManager;
         _chatEmail = chatEmail;
         _pushFanout = pushFanout;
+        _dispatcher = dispatcher;
+        _copy = copy;
         _paymentSettings = paymentSettings.Value;
         _sessionSettings = sessionSettings.Value;
         _logger = logger;
@@ -537,6 +543,18 @@ public class TeacherEnrollmentService : ITeacherEnrollmentService
         _logger.LogInformation(
             "Teacher {TeacherId} requested payment reminder for enrollment {EnrollmentId} ({PendingCount} pending participant(s)).",
             teacher.Id, enrollment.Id, pendingCount);
+
+        if (_dispatcher != null && _copy != null)
+        {
+            var ownerUserId = enrollment.OwnerUserId;
+            if (ownerUserId.HasValue)
+            {
+                await _dispatcher.NotifyAsync(
+                    new[] { ownerUserId.Value },
+                    _copy.EnrollmentPaymentReminder(enrollment.Id, enrollment.Course?.Title, enrollment.AmountDue),
+                    cancellationToken);
+            }
+        }
 
         return (true, "Payment reminder recorded.", false);
     }
