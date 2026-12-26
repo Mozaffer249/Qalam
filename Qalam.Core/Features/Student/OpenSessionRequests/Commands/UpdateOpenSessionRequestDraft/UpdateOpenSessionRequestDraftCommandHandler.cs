@@ -10,9 +10,11 @@ using Qalam.Data.DTOs.OpenSessionRequests;
 using Qalam.Data.Entity.Common.Enums;
 using Qalam.Data.Entity.OpenSessionRequests;
 using Qalam.Data.Helpers;
+using Qalam.Infrastructure.Abstracts;
 using Qalam.Infrastructure.context;
 using Qalam.Service;
 using Qalam.Service.Abstracts;
+using Qalam.Service.Helpers;
 
 namespace Qalam.Core.Features.Student.OpenSessionRequests.Commands.UpdateOpenSessionRequestDraft;
 
@@ -28,6 +30,7 @@ public class UpdateOpenSessionRequestDraftCommandHandler
     private readonly IGuardianChildrenService _guardianChildren;
     private readonly ITargetedOpenSessionRequestPricingService _targetedPricing;
     private readonly IOpenSessionRequestTargetingService _targetingService;
+    private readonly ICourseScheduleRepository _scheduleRepository;
 
     public const string RequestEditedReason = "REQUEST_EDITED";
 
@@ -57,7 +60,8 @@ public class UpdateOpenSessionRequestDraftCommandHandler
         IOpenSessionRequestStudentPricingEnricher pricingEnricher,
         IGuardianChildrenService guardianChildren,
         ITargetedOpenSessionRequestPricingService targetedPricing,
-        IOpenSessionRequestTargetingService targetingService) : base(sharedLocalizer)
+        IOpenSessionRequestTargetingService targetingService,
+        ICourseScheduleRepository scheduleRepository) : base(sharedLocalizer)
     {
         _db = db;
         _accessGuard = accessGuard;
@@ -68,6 +72,7 @@ public class UpdateOpenSessionRequestDraftCommandHandler
         _guardianChildren = guardianChildren;
         _targetedPricing = targetedPricing;
         _targetingService = targetingService;
+        _scheduleRepository = scheduleRepository;
     }
 
     public async Task<Response<OpenSessionRequestDetailDto>> Handle(
@@ -127,7 +132,28 @@ public class UpdateOpenSessionRequestDraftCommandHandler
         if (data.TotalSessionsCount != data.Sessions.Count)
             return BadRequest<OpenSessionRequestDetailDto>("totalSessionsCount يجب أن يطابق عدد الجلسات");
 
-        entity.StudentId = data.StudentId;
+        var now = DateTime.UtcNow;
+        var isTargeted = data.TargetedTeacherId.HasValue;
+        var editedTeacherIds = new List<int>();
+        var republishedTeacherIds = new List<int>();
+
+        // Serialize concurrent edits for the same learner and reject slot overlaps against other live OSRs.
+        // Excluding this OSR prevents self-conflict against its own (about-to-be-replaced) sessions.
+        await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            await _scheduleRepository.AcquireStudentBookingLockAsync(data.StudentId, cancellationToken);
+
+            var clash = await StudentOsrConflictChecker.CheckAsync(
+                _db, data.StudentId, data.Sessions, excludeOsrId: entity.Id, cancellationToken);
+            if (clash != null)
+            {
+                await tx.RollbackAsync(cancellationToken);
+                return BadRequest<OpenSessionRequestDetailDto>(
+                    StudentOsrConflictChecker.FormatMessage(clash));
+            }
+
+            entity.StudentId = data.StudentId;
         entity.CreatedByGuardianId = access.GuardianId;
         entity.DomainId = data.DomainId;
         entity.CurriculumId = data.CurriculumId;
@@ -178,9 +204,6 @@ public class UpdateOpenSessionRequestDraftCommandHandler
             entity.Sessions.Add(session);
         }
 
-        var now = DateTime.UtcNow;
-        var isTargeted = data.TargetedTeacherId.HasValue;
-
         if (isPublished)
         {
             var ownedStudentIds = await _guardianChildren.GetOwnedStudentIdsAsync(
@@ -229,7 +252,6 @@ public class UpdateOpenSessionRequestDraftCommandHandler
             _osrSettings,
             isTargeted);
 
-        var editedTeacherIds = new List<int>();
         if (isPublished)
         {
             editedTeacherIds = await AutoRejectPendingOffersAsync(entity.Id, now, cancellationToken);
@@ -242,9 +264,8 @@ public class UpdateOpenSessionRequestDraftCommandHandler
                 : OpenSessionRequestStatus.Active;
         }
 
-        var republishedTeacherIds = isRepublish
-            ? await ResetTargetsForRepublishAsync(entity.Id, now, cancellationToken)
-            : new List<int>();
+        if (isRepublish)
+            republishedTeacherIds = await ResetTargetsForRepublishAsync(entity.Id, now, cancellationToken);
 
         var staleSnapshot = isPublished && isTargeted && entity.PricingSnapshotId.HasValue
             ? await _db.PricingSnapshots.FirstOrDefaultAsync(
@@ -253,15 +274,24 @@ public class UpdateOpenSessionRequestDraftCommandHandler
         if (staleSnapshot != null)
             entity.PricingSnapshotId = null;
 
-        await _db.SaveChangesAsync(cancellationToken);
+            await _db.SaveChangesAsync(cancellationToken);
 
-        if (isPublished)
-        {
-            if (staleSnapshot != null)
+            if (isPublished && staleSnapshot != null)
             {
                 _db.PricingSnapshots.Remove(staleSnapshot);
                 await _db.SaveChangesAsync(cancellationToken);
             }
+
+            await tx.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await tx.RollbackAsync(cancellationToken);
+            throw;
+        }
+
+        if (isPublished)
+        {
             if (isTargeted)
                 await _targetedPricing.FreezeIfNeededAsync(entity, request.UserId, cancellationToken);
 

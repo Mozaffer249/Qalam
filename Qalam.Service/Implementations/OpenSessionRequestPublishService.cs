@@ -1,10 +1,13 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Qalam.Data.DTOs.OpenSessionRequests;
 using Qalam.Data.Entity.Common.Enums;
 using Qalam.Data.Entity.OpenSessionRequests;
 using Qalam.Data.Helpers;
 using Qalam.Infrastructure.Abstracts;
+using Qalam.Infrastructure.context;
 using Qalam.Service.Abstracts;
+using Qalam.Service.Helpers;
 
 namespace Qalam.Service.Implementations;
 
@@ -17,6 +20,8 @@ public class OpenSessionRequestPublishService : IOpenSessionRequestPublishServic
     private readonly IOpenSessionRequestTargetingService _targetingService;
     private readonly ITargetedOpenSessionRequestPricingService _targetedPricing;
     private readonly OpenSessionRequestSettings _osrSettings;
+    private readonly ApplicationDBContext _db;
+    private readonly ICourseScheduleRepository _scheduleRepository;
 
     public OpenSessionRequestPublishService(
         IOpenSessionRequestRepository requestRepo,
@@ -25,7 +30,9 @@ public class OpenSessionRequestPublishService : IOpenSessionRequestPublishServic
         IGuardianChildrenService guardianChildren,
         IOpenSessionRequestTargetingService targetingService,
         ITargetedOpenSessionRequestPricingService targetedPricing,
-        IOptions<OpenSessionRequestSettings> osrSettings)
+        IOptions<OpenSessionRequestSettings> osrSettings,
+        ApplicationDBContext db,
+        ICourseScheduleRepository scheduleRepository)
     {
         _requestRepo = requestRepo;
         _domainRepo = domainRepo;
@@ -34,6 +41,8 @@ public class OpenSessionRequestPublishService : IOpenSessionRequestPublishServic
         _targetingService = targetingService;
         _targetedPricing = targetedPricing;
         _osrSettings = osrSettings.Value;
+        _db = db;
+        _scheduleRepository = scheduleRepository;
     }
 
     public async Task<OpenSessionRequestPublishResultDto> PublishAsync(
@@ -91,28 +100,54 @@ public class OpenSessionRequestPublishService : IOpenSessionRequestPublishServic
 
         var ownedStudentIds = await _guardianChildren.GetOwnedStudentIdsAsync(
             actingUserId, cancellationToken);
-        foreach (var invite in entity.Invitations)
+
+        OpenSessionRequestStatus status;
+        await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
+        try
         {
-            if (invite.Status == OpenSessionRequestInvitationStatus.Pending
-                && ownedStudentIds.Contains(invite.InvitedStudentId))
+            await _scheduleRepository.AcquireStudentBookingLockAsync(entity.StudentId, cancellationToken);
+
+            // Publishing turns a Draft into a live OSR — scan against every other live OSR for this learner.
+            var sessionDtos = MapSessionsToCreateDtos(entity);
+            var clash = await StudentOsrConflictChecker.CheckAsync(
+                _db, entity.StudentId, sessionDtos, excludeOsrId: entity.Id, cancellationToken);
+            if (clash != null)
             {
-                invite.Status = OpenSessionRequestInvitationStatus.Accepted;
-                invite.RespondedAt = now;
+                await tx.RollbackAsync(cancellationToken);
+                return OpenSessionRequestPublishResultDto.Fail(
+                    OpenSessionRequestPublishFailureKind.BadRequest,
+                    StudentOsrConflictChecker.FormatMessage(clash));
             }
+
+            foreach (var invite in entity.Invitations)
+            {
+                if (invite.Status == OpenSessionRequestInvitationStatus.Pending
+                    && ownedStudentIds.Contains(invite.InvitedStudentId))
+                {
+                    invite.Status = OpenSessionRequestInvitationStatus.Accepted;
+                    invite.RespondedAt = now;
+                }
+            }
+
+            var hasExternalPending = entity.Invitations.Any(i =>
+                i.Status == OpenSessionRequestInvitationStatus.Pending);
+            status = hasExternalPending
+                ? OpenSessionRequestStatus.PendingInvitations
+                : OpenSessionRequestStatus.Active;
+
+            entity.Status = status;
+            entity.PublishedAt = now;
+            entity.ExpiresAt = OpenSessionRequestExpiry.ResolveRequestExpiry(
+                now, entity.ExpiresAt, firstSessionStartUtc, _osrSettings, isTargeted);
+
+            await _requestRepo.SaveChangesAsync();
+            await tx.CommitAsync(cancellationToken);
         }
-
-        var hasExternalPending = entity.Invitations.Any(i =>
-            i.Status == OpenSessionRequestInvitationStatus.Pending);
-        var status = hasExternalPending
-            ? OpenSessionRequestStatus.PendingInvitations
-            : OpenSessionRequestStatus.Active;
-
-        entity.Status = status;
-        entity.PublishedAt = now;
-        entity.ExpiresAt = OpenSessionRequestExpiry.ResolveRequestExpiry(
-            now, entity.ExpiresAt, firstSessionStartUtc, _osrSettings, isTargeted);
-
-        await _requestRepo.SaveChangesAsync();
+        catch
+        {
+            await tx.RollbackAsync(cancellationToken);
+            throw;
+        }
 
         if (entity.TargetedTeacherId.HasValue)
         {

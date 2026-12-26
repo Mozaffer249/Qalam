@@ -10,9 +10,11 @@ using Qalam.Data.DTOs.OpenSessionRequests;
 using Qalam.Data.Entity.Common.Enums;
 using Qalam.Data.Entity.OpenSessionRequests;
 using Qalam.Data.Helpers;
+using Qalam.Infrastructure.Abstracts;
 using Qalam.Infrastructure.context;
 using Qalam.Service;
 using Qalam.Service.Abstracts;
+using Qalam.Service.Helpers;
 
 namespace Qalam.Core.Features.Student.OpenSessionRequests.Commands.CreateOpenSessionRequest;
 
@@ -28,6 +30,7 @@ public class CreateOpenSessionRequestCommandHandler
     private readonly IMapper _mapper;
     private readonly IGuardianChildrenService _guardianChildren;
     private readonly IOpenSessionRequestStudentPricingEnricher _pricingEnricher;
+    private readonly ICourseScheduleRepository _scheduleRepository;
 
     public CreateOpenSessionRequestCommandHandler(
         IStringLocalizer<SharedResources> sharedLocalizer,
@@ -39,7 +42,8 @@ public class CreateOpenSessionRequestCommandHandler
         IOptions<OpenSessionRequestSettings> osrSettings,
         IMapper mapper,
         IGuardianChildrenService guardianChildren,
-        IOpenSessionRequestStudentPricingEnricher pricingEnricher) : base(sharedLocalizer)
+        IOpenSessionRequestStudentPricingEnricher pricingEnricher,
+        ICourseScheduleRepository scheduleRepository) : base(sharedLocalizer)
     {
         _db = db;
         _accessGuard = accessGuard;
@@ -50,6 +54,7 @@ public class CreateOpenSessionRequestCommandHandler
         _mapper = mapper;
         _guardianChildren = guardianChildren;
         _pricingEnricher = pricingEnricher;
+        _scheduleRepository = scheduleRepository;
     }
 
     public async Task<Response<OpenSessionRequestDetailDto>> Handle(
@@ -214,8 +219,31 @@ public class CreateOpenSessionRequestCommandHandler
             });
         }
 
-        await _db.AddAsync(entity, cancellationToken);
-        await _db.SaveChangesAsync(cancellationToken);
+        // Serialize concurrent OSR writes per learner and reject slot overlaps against other live OSRs.
+        // Drafts hold the slot too — a student can only have one Draft/live OSR per time window.
+        await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            await _scheduleRepository.AcquireStudentBookingLockAsync(data.StudentId, cancellationToken);
+
+            var clash = await StudentOsrConflictChecker.CheckAsync(
+                _db, data.StudentId, data.Sessions, excludeOsrId: null, cancellationToken);
+            if (clash != null)
+            {
+                await tx.RollbackAsync(cancellationToken);
+                return BadRequest<OpenSessionRequestDetailDto>(
+                    StudentOsrConflictChecker.FormatMessage(clash));
+            }
+
+            await _db.AddAsync(entity, cancellationToken);
+            await _db.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await tx.RollbackAsync(cancellationToken);
+            throw;
+        }
 
         // Freeze directed price as soon as the request is published (not drafts — sessions may still change).
         if (!data.AsDraft && entity.TargetedTeacherId.HasValue)

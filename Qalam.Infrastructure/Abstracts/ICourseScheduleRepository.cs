@@ -6,6 +6,13 @@ namespace Qalam.Infrastructure.Abstracts;
 public interface ICourseScheduleRepository : IGenericRepositoryAsync<CourseSchedule>
 {
     Task AcquireTeacherBookingLockAsync(int teacherId, CancellationToken ct);
+
+    /// <summary>
+    /// Transaction-scoped <c>sp_getapplock</c> on <c>student-booking:{studentId}</c>. Serializes concurrent
+    /// OSR / enrollment submits for the same learner so the cross-OSR slot clash check cannot be bypassed
+    /// by two simultaneous requests landing between the SELECT and the INSERT.
+    /// </summary>
+    Task AcquireStudentBookingLockAsync(int studentId, CancellationToken ct);
     Task<DateTime?> GetPackageStudyEndAsync(int enrollmentId, CancellationToken ct);
     /// <summary>
     /// Returns the (Date, TeacherAvailabilityId) pairs already booked (Status = Scheduled)

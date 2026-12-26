@@ -20,6 +20,9 @@ public class CourseScheduleRepository : GenericRepositoryAsync<CourseSchedule>, 
     public Task AcquireTeacherBookingLockAsync(int teacherId, CancellationToken ct)
         => PackageLocks.AcquireAsync(_context, $"teacher-booking:{teacherId}", ct);
 
+    public Task AcquireStudentBookingLockAsync(int studentId, CancellationToken ct)
+        => PackageLocks.AcquireAsync(_context, $"student-booking:{studentId}", ct);
+
     public Task<DateTime?> GetPackageStudyEndAsync(int enrollmentId, CancellationToken ct)
         => _context.Enrollments.AsNoTracking().Where(x => x.Id == enrollmentId)
             .Select(x => x.PackageSubscription != null ? x.PackageSubscription.StudyEndsAt : null)
