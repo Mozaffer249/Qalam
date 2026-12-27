@@ -69,12 +69,42 @@ public class Course : AuditableEntity
     /// الحد الأقصى للطلاب (للجلسات الجماعية)
     /// </summary>
     public int? MaxStudents { get; set; }
-    
+
+    /// <summary>
+    /// True for an Open Group course: students browse and enroll directly (no invitations),
+    /// each paying independently against a fixed cohort schedule. SessionTypeId is still "group".
+    /// False for individual and invitation-based group courses (backward compatible default).
+    /// </summary>
+    public bool IsOpenGroup { get; set; } = false;
+
+    /// <summary>
+    /// Minimum paid enrollments required to confirm an open group cohort.
+    /// Required (>= 2 and <= MaxStudents) when IsOpenGroup; null otherwise.
+    /// </summary>
+    public int? MinStudents { get; set; }
+
+    /// <summary>
+    /// Enrollment cutoff (UTC) for an open group course. After this, if paid count is below
+    /// MinStudents the cohort is cancelled and refunded. Null for non-open-group courses.
+    /// </summary>
+    public DateTime? RegistrationDeadline { get; set; }
+
+    /// <summary>
+    /// Open group cohort formation state. NotApplicable for other course kinds.
+    /// </summary>
+    public GroupFormationStatus GroupFormationStatus { get; set; } = GroupFormationStatus.NotApplicable;
+
+    /// <summary>When the open group cohort reached MinStudents paid enrollments.</summary>
+    public DateTime? ConfirmedAt { get; set; }
+
+    /// <summary>When the open group cohort was dissolved for insufficient enrollments.</summary>
+    public DateTime? FormationCancelledAt { get; set; }
+
     /// <summary>
     /// هل يمكن تضمينها في الباقات؟
     /// </summary>
     public bool CanIncludeInPackages { get; set; } = false;
-    
+
     public CourseStatus Status { get; set; } = CourseStatus.Draft;
     
     // Navigation Properties
@@ -86,6 +116,11 @@ public class Course : AuditableEntity
     public ICollection<CourseEnrollmentRequest> CourseEnrollmentRequests { get; set; } = new List<CourseEnrollmentRequest>();
     public ICollection<Enrollment> Enrollments { get; set; } = new List<Enrollment>();
     public ICollection<CourseSession> Sessions { get; set; } = new List<CourseSession>();
+
+    /// <summary>
+    /// Canonical shared cohort sessions for an open group course (empty for other kinds).
+    /// </summary>
+    public ICollection<CourseGroupSession> GroupSessions { get; set; } = new List<CourseGroupSession>();
     
     // Computed Properties (محسوبة من TeacherSubject)
     

@@ -98,6 +98,7 @@ namespace Qalam.Service
             services.AddTransient<ISessionPresenceService, SessionPresenceService>();
             services.AddTransient<ISessionReviewService, SessionReviewService>();
             services.AddTransient<IRefundService, RefundService>();
+            services.AddScoped<IGroupCourseFormationService, GroupCourseFormationService>();
             services.AddTransient<IStudentWalletService, StudentWalletService>();
             services.AddTransient<IStudentIdentityService, StudentIdentityService>();
             services.AddTransient<IPolicyResolver, PolicyResolver>();

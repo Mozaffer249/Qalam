@@ -22,11 +22,21 @@ public class CourseSchedule : AuditableEntity
     public int? CourseSessionId { get; set; }
 
     /// <summary>
+    /// Shared cohort session for Open Group courses. Null for individual / invitation-group
+    /// enrollments (per-enrollment scheduling, unchanged).
+    /// </summary>
+    public int? CourseGroupSessionId { get; set; }
+
+    /// <summary>
     /// تاريخ الجلسة
     /// </summary>
     public DateOnly Date { get; set; }
 
-    public int TeacherAvailabilityId { get; set; }
+    /// <summary>
+    /// Teacher weekly availability slot this session was booked against. Null for Open Group
+    /// sessions, whose dates come from the fixed cohort schedule (no availability slot).
+    /// </summary>
+    public int? TeacherAvailabilityId { get; set; }
     public int DurationMinutes { get; set; }
 
     /// <summary>
@@ -72,7 +82,8 @@ public class CourseSchedule : AuditableEntity
     // Navigation Properties
     public Enrollment Enrollment { get; set; } = null!;
     public CourseSession? CourseSession { get; set; }
-    public TeacherAvailability TeacherAvailability { get; set; } = null!;
+    public CourseGroupSession? CourseGroupSession { get; set; }
+    public TeacherAvailability? TeacherAvailability { get; set; }
     public TeachingMode TeachingMode { get; set; } = null!;
     public Location? Location { get; set; }
     public ICollection<SessionAttendance> Attendances { get; set; } = new List<SessionAttendance>();

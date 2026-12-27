@@ -151,6 +151,10 @@ public class CourseProfile : Profile
                         Title = s.Title,
                         Description = s.Description,
                         Notes = s.Notes,
+                        ScheduledDate = s.ScheduledDate,
+                        StartTime = s.StartTime,
+                        TeachingModeId = s.TeachingModeId,
+                        LocationId = s.LocationId,
                         Units = s.Units.Select(u => new CourseSessionUnitDto
                         {
                             Id = u.Id,

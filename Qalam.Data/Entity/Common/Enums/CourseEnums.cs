@@ -42,12 +42,45 @@ public enum GroupMemberType
 }
 
 /// <summary>
-/// شكل التسجيل: فردي أو جماعي
+/// شكل التسجيل: فردي أو جماعي (بدعوة) أو مجموعة مفتوحة
 /// </summary>
 public enum EnrollmentKind
 {
     Individual = 1,
-    Group = 2
+    Group = 2,
+    /// <summary>
+    /// Open group course: each student enrolls and pays independently, sharing a fixed cohort schedule.
+    /// One Enrollment per student (LeaderStudentId null, single participant).
+    /// </summary>
+    OpenGroup = 3
+}
+
+/// <summary>
+/// حالة تكوّن مجموعة الدورة المفتوحة (open group cohort formation).
+/// NotApplicable for individual / invitation-group courses.
+/// </summary>
+public enum GroupFormationStatus
+{
+    NotApplicable = 0,
+    /// <summary>Accepting enrollments; minimum paid count not yet reached.</summary>
+    Forming = 1,
+    /// <summary>Minimum paid enrollments reached; cohort is going ahead.</summary>
+    Confirmed = 2,
+    /// <summary>Registration deadline passed under the minimum; cohort dissolved and refunded.</summary>
+    Cancelled = 3
+}
+
+/// <summary>
+/// حالة الجلسة الجماعية المشتركة (canonical cohort session for an open group course).
+/// </summary>
+public enum CourseGroupSessionStatus
+{
+    /// <summary>Cohort not yet confirmed — session is not joinable.</summary>
+    PendingConfirmation = 1,
+    Scheduled = 2,
+    InProgress = 3,
+    Completed = 4,
+    Cancelled = 5
 }
 
 /// <summary>

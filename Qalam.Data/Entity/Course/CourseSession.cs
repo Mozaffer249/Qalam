@@ -26,6 +26,25 @@ public class CourseSession : AuditableEntity
     /// <summary>Quran level for this session (null for non-Quran / all).</summary>
     public int? QuranLevelId { get; set; }
 
+    /// <summary>
+    /// Fixed calendar date for this session. Set only for Open Group courses (teacher-defined
+    /// absolute schedule); null for individual / invitation-group courses where dates are
+    /// chosen per enrollment.
+    /// </summary>
+    public DateOnly? ScheduledDate { get; set; }
+
+    /// <summary>Fixed start time (platform-local) for an Open Group session; null otherwise.</summary>
+    public TimeSpan? StartTime { get; set; }
+
+    /// <summary>
+    /// Per-session delivery mode override (Online / In-Person) for Open Group sessions.
+    /// Null falls back to the course TeachingModeId.
+    /// </summary>
+    public int? TeachingModeId { get; set; }
+
+    /// <summary>Location for an in-person Open Group session; null for online / other kinds.</summary>
+    public int? LocationId { get; set; }
+
     public Course Course { get; set; } = null!;
     public QuranContentType? QuranContentType { get; set; }
     public QuranLevel? QuranLevel { get; set; }

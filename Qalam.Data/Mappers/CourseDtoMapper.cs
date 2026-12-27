@@ -49,6 +49,11 @@ public static class CourseDtoMapper
             CanIncludeInPackages = c.CanIncludeInPackages,
             ImageUrl = c.ImageUrl,
             Status = c.Status,
+            IsOpenGroup = c.IsOpenGroup,
+            MinStudents = c.MinStudents,
+            RegistrationDeadline = c.RegistrationDeadline,
+            GroupFormationStatus = c.GroupFormationStatus,
+            ConfirmedAt = c.ConfirmedAt,
             HasBlockingEnrollments = false,
             CanEdit = c.Status != CourseStatus.Paused
         };
@@ -75,6 +80,10 @@ public static class CourseDtoMapper
                     Notes = s.Notes,
                     QuranContentTypeId = s.QuranContentTypeId,
                     QuranLevelId = s.QuranLevelId,
+                    ScheduledDate = s.ScheduledDate,
+                    StartTime = s.StartTime,
+                    TeachingModeId = s.TeachingModeId,
+                    LocationId = s.LocationId,
                     Units = s.Units != null
                         ? s.Units.Select(MapCourseSessionUnitToDto).ToList()
                         : new List<CourseSessionUnitDto>()

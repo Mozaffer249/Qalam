@@ -31,6 +31,8 @@ public class PaymentConfirmationService : IPaymentConfirmationService
     private readonly ITeacherRepository? _teacherRepository;
     private readonly INotificationDispatcher? _dispatcher;
     private readonly INotificationCopyFactory? _copy;
+    private readonly IGroupCourseFormationService? _formationService;
+    private readonly ICourseRepository? _courseRepository;
 
     public PaymentConfirmationService(
         IPaymentRepository paymentRepository,
@@ -50,7 +52,9 @@ public class PaymentConfirmationService : IPaymentConfirmationService
         PackageSettlementService? packageSettlement = null,
         ITeacherRepository? teacherRepository = null,
         INotificationDispatcher? dispatcher = null,
-        INotificationCopyFactory? copy = null)
+        INotificationCopyFactory? copy = null,
+        IGroupCourseFormationService? formationService = null,
+        ICourseRepository? courseRepository = null)
     {
         _policyResolver = policyResolver;
         _packageSettlement = packageSettlement;
@@ -70,6 +74,8 @@ public class PaymentConfirmationService : IPaymentConfirmationService
         _teacherRepository = teacherRepository;
         _dispatcher = dispatcher;
         _copy = copy;
+        _formationService = formationService;
+        _courseRepository = courseRepository;
     }
 
     private async Task TryEmitPaymentSuccessAsync(
@@ -614,6 +620,74 @@ public class PaymentConfirmationService : IPaymentConfirmationService
             }
             if (_policyResolver != null)
                 await _policyResolver.SnapshotAsync(enrollment, cancellationToken);
+
+            // ─── Open Group: schedules come from the fixed cohort sessions, not slot selection. ───
+            if (enrollment.Kind == EnrollmentKind.OpenGroup && enrollment.CourseId.HasValue)
+            {
+                if (enrollment.CourseSchedules.Count == 0 && committedSchedules == 0 && _courseRepository != null)
+                {
+                    var cohort = await _courseRepository.GetGroupSessionsAsync(enrollment.CourseId.Value, cancellationToken);
+                    foreach (var gs in cohort)
+                    {
+                        enrollment.CourseSchedules.Add(new CourseSchedule
+                        {
+                            CourseGroupSessionId = gs.Id,
+                            CourseSessionId = gs.CourseSessionId,
+                            Date = gs.Date,
+                            TeacherAvailabilityId = null,
+                            DurationMinutes = gs.DurationMinutes,
+                            TeachingModeId = gs.TeachingModeId,
+                            LocationId = gs.LocationId,
+                            Status = ScheduleStatus.Scheduled
+                        });
+                    }
+                }
+
+                var openGroupSchedules = enrollment.CourseSchedules.Count > 0
+                    ? enrollment.CourseSchedules.Count
+                    : committedSchedules;
+
+                payment.Status = PaymentStatus.Succeeded;
+                payment.UpdatedAt = now;
+                await _paymentRepository.SaveChangesAsync();
+                await _paymentRepository.CommitAsync();
+
+                try
+                {
+                    await _lrsDispatch.DispatchEnrollmentActivatedAsync(enrollment, cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex,
+                        "Failed to dispatch LRS enrollment-activated for open group Enrollment {EnrollmentId}", enrollment.Id);
+                }
+
+                await TryEmitPaymentSuccessAsync(payment, enrollment, cancellationToken);
+
+                if (_formationService != null)
+                {
+                    try
+                    {
+                        await _formationService.TryConfirmAsync(enrollment.CourseId.Value, cancellationToken);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex,
+                            "Cohort confirmation check failed for course {CourseId} after payment.", enrollment.CourseId);
+                    }
+                }
+
+                return PaymentConfirmationOutcome.Ok(new PaymentResultDto
+                {
+                    PaymentId = payment.Id,
+                    Status = payment.Status,
+                    TotalAmount = payment.TotalAmount,
+                    Currency = payment.Currency,
+                    PaidAt = now,
+                    EnrollmentActivated = true,
+                    SchedulesCreated = openGroupSchedules
+                });
+            }
 
             var today = DateOnly.FromDateTime(now);
             var enrollmentRequest = enrollment.EnrollmentRequest;

@@ -15,6 +15,7 @@ using Qalam.Core.Features.Student.EnrollmentRequests.Queries.GetMyInvitations;
 using Qalam.Core.Features.Student.EnrollmentRequests.Queries.SearchStudentsForGroup;
 using Qalam.Core.Features.Student.Enrollments.Commands.CancelEnrollment;
 using Qalam.Core.Features.Student.Enrollments.Commands.CreateIndividualEnrollment;
+using Qalam.Core.Features.Student.Enrollments.Commands.CreateOpenGroupEnrollment;
 using Qalam.Core.Features.Student.Enrollments.Queries.CancellationPolicy;
 using Qalam.Core.Features.Student.Enrollments.Queries.GetMyEnrollmentById;
 using Qalam.Core.Features.Student.Enrollments.Queries.GetMyEnrollments;
@@ -271,6 +272,26 @@ public class StudentCourseController : AppControllerBase
     public async Task<IActionResult> CreateIndividualEnrollment(
         [FromBody] CreateIndividualEnrollmentCommand command)
     {
+        return NewResult(await Mediator.Send(command));
+    }
+
+    /// <summary>
+    /// Enroll directly into an Open Group course (no invitations). Each student pays independently.
+    /// Returns a PendingPayment enrollment (or Active when free); pay via Payments/Participants.
+    /// </summary>
+    /// <remarks>
+    /// POST Api/V1/Student/Courses/{id}/Enroll
+    ///
+    /// Errors: COURSE_FULL (capacity reached), REGISTRATION_DEADLINE_PASSED, COHORT_CANCELLED.
+    /// </remarks>
+    [HttpPost(Router.StudentOpenGroupEnroll)]
+    [ProducesResponseType(typeof(CreateIndividualEnrollmentResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> EnrollOpenGroup(
+        int id,
+        [FromBody] CreateOpenGroupEnrollmentCommand command)
+    {
+        command.CourseId = id;
         return NewResult(await Mediator.Send(command));
     }
 

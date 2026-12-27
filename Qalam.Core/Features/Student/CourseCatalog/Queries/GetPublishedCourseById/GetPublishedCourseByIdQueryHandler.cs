@@ -85,6 +85,26 @@ public class GetPublishedCourseByIdQueryHandler : ResponseHandler,
         dto.FreeSessionCredit = credit;
         dto.AmountDue = amountDue;
 
+        if (course.IsOpenGroup)
+        {
+            var (paid, pending) = await _courseRepository.GetOpenGroupEnrollmentCountsAsync(course.Id, cancellationToken);
+            dto.EnrolledCount = paid;
+            dto.AvailableSeats = course.MaxStudents.HasValue
+                ? Math.Max(0, course.MaxStudents.Value - paid)
+                : (int?)null;
+
+            string? closedReason = null;
+            if (course.GroupFormationStatus == GroupFormationStatus.Cancelled)
+                closedReason = "CANCELLED";
+            else if (course.RegistrationDeadline.HasValue && course.RegistrationDeadline.Value <= DateTime.UtcNow)
+                closedReason = "DEADLINE_PASSED";
+            else if (course.MaxStudents.HasValue && paid + pending >= course.MaxStudents.Value)
+                closedReason = "FULL";
+
+            dto.EnrollmentClosedReason = closedReason;
+            dto.CanEnroll = closedReason == null;
+        }
+
         return Success(entity: dto);
     }
 }

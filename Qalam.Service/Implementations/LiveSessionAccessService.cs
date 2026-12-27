@@ -98,10 +98,21 @@ public class LiveSessionAccessService : ILiveSessionAccessService
         try
         {
             var ttlMinutes = Math.Max(1, _settings.LiveKit.TokenTtlMinutes);
+
+            // Open Group: every per-student schedule for a cohort session shares one room keyed by
+            // the CourseGroupSession, so teacher + all students meet in the same place.
+            var groupSessionId = await _db.CourseSchedules.AsNoTracking()
+                .Where(cs => cs.Id == courseScheduleId)
+                .Select(cs => cs.CourseGroupSessionId)
+                .FirstOrDefaultAsync(cancellationToken);
+            var roomName = groupSessionId.HasValue
+                ? LiveSessionRoomNames.ForGroupSession(groupSessionId.Value)
+                : LiveSessionRoomNames.ForSchedule(courseScheduleId);
+
             var access = await _liveSessionProvider.CreateAccessAsync(
                 new LiveSessionAccessRequest
                 {
-                    RoomName = LiveSessionRoomNames.ForSchedule(courseScheduleId),
+                    RoomName = roomName,
                     Identity = identity,
                     DisplayName = displayName,
                     Role = role,

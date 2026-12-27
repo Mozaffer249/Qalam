@@ -26,4 +26,15 @@ public interface ICourseRepository : IGenericRepositoryAsync<Course>
     /// Gets published, active courses for student catalog (Status == Published, IsActive == true).
     /// </summary>
     IQueryable<Course> GetPublishedCoursesQueryable();
+
+    /// <summary>
+    /// Loads an open group course's canonical cohort sessions (ordered by SessionNumber).
+    /// </summary>
+    Task<List<CourseGroupSession>> GetGroupSessionsAsync(int courseId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Counts enrollments for an open group course by payment state.
+    /// Paid = Active or Completed; Pending = PendingPayment.
+    /// </summary>
+    Task<(int Paid, int Pending)> GetOpenGroupEnrollmentCountsAsync(int courseId, CancellationToken ct = default);
 }

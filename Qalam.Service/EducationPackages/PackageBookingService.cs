@@ -40,7 +40,8 @@ public sealed class PackageBookingService(ApplicationDBContext db, ITeacherAvail
             .ToListAsync(ct);
         var result = scheduler.PreviewExplicit(course, new CourseEnrollmentRequest(),
             ordered.Select(x => (x.Date, x.TeacherAvailabilityId)).ToArray(), slots, exceptions,
-            existing.Select(x => (x.Date, x.TeacherAvailabilityId)).ToHashSet(), PlatformTime.ToPlatformDate(studyEnds));
+            existing.Where(x => x.TeacherAvailabilityId != null)
+                .Select(x => (x.Date, x.TeacherAvailabilityId!.Value)).ToHashSet(), PlatformTime.ToPlatformDate(studyEnds));
         if (result.Conflicts.Count != 0 || !result.FitsInWindow || result.Slots.Count != sessions.Length)
             throw new PackageException("PackageInvalidSlots");
 

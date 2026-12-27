@@ -66,7 +66,11 @@ public class AdminSessionReadRepository : IAdminSessionReadRepository
 
         var sessionNumbers = await BuildSessionNumbersAsync(rows.Select(r => r.EnrollmentId).Distinct().ToList(), cancellationToken);
 
-        var availabilityIds = rows.Select(s => s.TeacherAvailabilityId).Distinct().ToList();
+        var availabilityIds = rows
+            .Where(s => s.TeacherAvailabilityId != null)
+            .Select(s => s.TeacherAvailabilityId!.Value)
+            .Distinct()
+            .ToList();
         var startTimes = availabilityIds.Count == 0
             ? new Dictionary<int, TimeSpan?>()
             : await _context.TeacherAvailabilities.AsNoTracking()
@@ -99,7 +103,9 @@ public class AdminSessionReadRepository : IAdminSessionReadRepository
                 : s.Enrollment.Course?.TeacherId ?? 0;
             var primary = s.Enrollment.Participants.FirstOrDefault();
             sessionNumbers.TryGetValue(s.Id, out var sessionNumber);
-            startTimes.TryGetValue(s.TeacherAvailabilityId, out var startTime);
+            TimeSpan? startTime = null;
+            if (s.TeacherAvailabilityId != null)
+                startTimes.TryGetValue(s.TeacherAvailabilityId.Value, out startTime);
             string? primaryStudentName = null;
             if (primary != null)
             {

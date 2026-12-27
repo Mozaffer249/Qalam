@@ -721,6 +721,9 @@ namespace Qalam.Infrastructure.Migrations
                     b.Property<bool>("CanIncludeInPackages")
                         .HasColumnType("bit");
 
+                    b.Property<DateTime?>("ConfirmedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -730,6 +733,12 @@ namespace Qalam.Infrastructure.Migrations
                     b.Property<string>("Description")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("FormationCancelledAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("GroupFormationStatus")
+                        .HasColumnType("int");
 
                     b.Property<string>("ImageUrl")
                         .HasColumnType("nvarchar(max)");
@@ -742,11 +751,20 @@ namespace Qalam.Infrastructure.Migrations
                     b.Property<bool>("IsFlexible")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsOpenGroup")
+                        .HasColumnType("bit");
+
                     b.Property<int?>("MaxStudents")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MinStudents")
                         .HasColumnType("int");
 
                     b.Property<decimal>("Price")
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime?>("RegistrationDeadline")
+                        .HasColumnType("datetime2");
 
                     b.Property<int?>("SessionDurationMinutes")
                         .HasColumnType("int");
@@ -867,6 +885,98 @@ namespace Qalam.Infrastructure.Migrations
                     b.HasIndex("Status");
 
                     b.ToTable("CourseEnrollmentRequests", "course");
+                });
+
+            modelBuilder.Entity("Qalam.Data.Entity.Course.CourseGroupSession", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("CancellationReason")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CourseId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CourseSessionId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("LocationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PolicyCaseId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SessionNumber")
+                        .HasColumnType("int");
+
+                    b.Property<TimeSpan>("StartTime")
+                        .HasColumnType("time");
+
+                    b.Property<DateTime?>("StartedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TeacherAttendanceStatus")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("TeacherInRoom")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("TeacherJoinedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("TeacherLeftAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TeacherNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int>("TeachingModeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CourseId");
+
+                    b.HasIndex("CourseSessionId");
+
+                    b.HasIndex("Date");
+
+                    b.HasIndex("LocationId");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("TeachingModeId");
+
+                    b.ToTable("CourseGroupSessions", "course");
                 });
 
             modelBuilder.Entity("Qalam.Data.Entity.Course.CourseRequestGroupMember", b =>
@@ -1144,6 +1254,9 @@ namespace Qalam.Infrastructure.Migrations
                     b.Property<int?>("CancellationReason")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CourseGroupSessionId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("CourseSessionId")
                         .HasColumnType("int");
 
@@ -1183,7 +1296,7 @@ namespace Qalam.Infrastructure.Migrations
                     b.Property<int>("TeacherAttendanceStatus")
                         .HasColumnType("int");
 
-                    b.Property<int>("TeacherAvailabilityId")
+                    b.Property<int?>("TeacherAvailabilityId")
                         .HasColumnType("int");
 
                     b.Property<bool>("TeacherInRoom")
@@ -1209,6 +1322,8 @@ namespace Qalam.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CourseGroupSessionId");
 
                     b.HasIndex("CourseSessionId");
 
@@ -1251,6 +1366,9 @@ namespace Qalam.Infrastructure.Migrations
                     b.Property<int>("DurationMinutes")
                         .HasColumnType("int");
 
+                    b.Property<int?>("LocationId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -1261,7 +1379,16 @@ namespace Qalam.Infrastructure.Migrations
                     b.Property<int?>("QuranLevelId")
                         .HasColumnType("int");
 
+                    b.Property<DateOnly?>("ScheduledDate")
+                        .HasColumnType("date");
+
                     b.Property<int>("SessionNumber")
+                        .HasColumnType("int");
+
+                    b.Property<TimeSpan?>("StartTime")
+                        .HasColumnType("time");
+
+                    b.Property<int?>("TeachingModeId")
                         .HasColumnType("int");
 
                     b.Property<string>("Title")
@@ -8733,6 +8860,39 @@ namespace Qalam.Infrastructure.Migrations
                     b.Navigation("RequestedByUser");
                 });
 
+            modelBuilder.Entity("Qalam.Data.Entity.Course.CourseGroupSession", b =>
+                {
+                    b.HasOne("Qalam.Data.Entity.Course.Course", "Course")
+                        .WithMany("GroupSessions")
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Qalam.Data.Entity.Course.CourseSession", "CourseSession")
+                        .WithMany()
+                        .HasForeignKey("CourseSessionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Qalam.Data.Entity.Common.Location", "Location")
+                        .WithMany()
+                        .HasForeignKey("LocationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Qalam.Data.Entity.Teaching.TeachingMode", "TeachingMode")
+                        .WithMany()
+                        .HasForeignKey("TeachingModeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Course");
+
+                    b.Navigation("CourseSession");
+
+                    b.Navigation("Location");
+
+                    b.Navigation("TeachingMode");
+                });
+
             modelBuilder.Entity("Qalam.Data.Entity.Course.CourseRequestGroupMember", b =>
                 {
                     b.HasOne("Qalam.Data.Entity.Course.CourseEnrollmentRequest", "CourseEnrollmentRequest")
@@ -8860,6 +9020,11 @@ namespace Qalam.Infrastructure.Migrations
 
             modelBuilder.Entity("Qalam.Data.Entity.Course.CourseSchedule", b =>
                 {
+                    b.HasOne("Qalam.Data.Entity.Course.CourseGroupSession", "CourseGroupSession")
+                        .WithMany("CourseSchedules")
+                        .HasForeignKey("CourseGroupSessionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Qalam.Data.Entity.Course.CourseSession", "CourseSession")
                         .WithMany()
                         .HasForeignKey("CourseSessionId")
@@ -8879,14 +9044,15 @@ namespace Qalam.Infrastructure.Migrations
                     b.HasOne("Qalam.Data.Entity.Teacher.TeacherAvailability", "TeacherAvailability")
                         .WithMany()
                         .HasForeignKey("TeacherAvailabilityId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Qalam.Data.Entity.Teaching.TeachingMode", "TeachingMode")
                         .WithMany()
                         .HasForeignKey("TeachingModeId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("CourseGroupSession");
 
                     b.Navigation("CourseSession");
 
@@ -11154,6 +11320,8 @@ namespace Qalam.Infrastructure.Migrations
 
                     b.Navigation("Enrollments");
 
+                    b.Navigation("GroupSessions");
+
                     b.Navigation("Sessions");
                 });
 
@@ -11166,6 +11334,11 @@ namespace Qalam.Infrastructure.Migrations
                     b.Navigation("SelectedAvailabilities");
 
                     b.Navigation("SelectedSessionSlots");
+                });
+
+            modelBuilder.Entity("Qalam.Data.Entity.Course.CourseGroupSession", b =>
+                {
+                    b.Navigation("CourseSchedules");
                 });
 
             modelBuilder.Entity("Qalam.Data.Entity.Course.CourseRequestProposedSession", b =>

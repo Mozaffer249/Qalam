@@ -460,6 +460,8 @@ namespace Qalam.Data.AppMetaData
         public const string StudentCourses = Rule + "Student/Courses";
         /// <summary>Student course by id: Api/V1/Student/Courses/{id}</summary>
         public const string StudentCourseById = StudentCourses + "/{id}";
+        /// <summary>Direct enroll into an Open Group course: Api/V1/Student/Courses/{id}/Enroll</summary>
+        public const string StudentOpenGroupEnroll = StudentCourseById + "/Enroll";
         /// <summary>Student recommended courses (4 items): Api/V1/Student/Courses/Recommended</summary>
         public const string StudentRecommendedCourses = StudentCourses + "/Recommended";
         /// <summary>Guardian's children list: Api/V1/Student/MyChildren</summary>

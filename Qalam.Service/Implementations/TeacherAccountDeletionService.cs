@@ -806,7 +806,7 @@ public class TeacherAccountDeletionService : ITeacherAccountDeletionService
         if (availIds.Count > 0)
         {
             var leftoverScheduleIds = await _db.CourseSchedules
-                .Where(s => availIds.Contains(s.TeacherAvailabilityId))
+                .Where(s => s.TeacherAvailabilityId != null && availIds.Contains(s.TeacherAvailabilityId.Value))
                 .Select(s => s.Id)
                 .ToListAsync(cancellationToken);
             if (leftoverScheduleIds.Count > 0)

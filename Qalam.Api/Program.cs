@@ -93,6 +93,7 @@ builder.Services.Configure<Qalam.Data.Helpers.LrsSettings>(
 builder.Services.AddHostedService<Qalam.Service.BackgroundServices.EnrollmentExpirationService>();
 builder.Services.AddHostedService<Qalam.Service.BackgroundServices.OpenSessionRequestLifecycleService>();
 builder.Services.AddHostedService<Qalam.Service.BackgroundServices.SessionLifecycleService>();
+builder.Services.AddHostedService<Qalam.Service.BackgroundServices.GroupCourseLifecycleService>();
 builder.Services.AddHostedService<Qalam.Service.BackgroundServices.PaymentReconciliationBackgroundService>();
 
 // Service Registration

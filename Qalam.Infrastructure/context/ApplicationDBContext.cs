@@ -148,6 +148,7 @@ namespace Qalam.Infrastructure.context
         public DbSet<CourseRequestProposedSessionUnit> CourseRequestProposedSessionUnits { get; set; }
         public DbSet<CourseSession> CourseSessions { get; set; }
         public DbSet<CourseSessionUnit> CourseSessionUnits { get; set; }
+        public DbSet<CourseGroupSession> CourseGroupSessions { get; set; }
         public DbSet<Qalam.Data.Entity.Packages.EducationPackage> EducationPackages { get; set; }
         public DbSet<Qalam.Data.Entity.Packages.EducationPackageItem> EducationPackageItems { get; set; }
         public DbSet<Qalam.Data.Entity.Packages.PackageSubscription> PackageSubscriptions { get; set; }

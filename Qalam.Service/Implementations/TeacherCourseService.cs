@@ -170,6 +170,10 @@ public class TeacherCourseService : ITeacherCourseService
             throw new InvalidOperationException("MaxStudents must be null for individual courses.");
         }
 
+        if (dto.IsOpenGroup)
+            ValidateOpenGroup(dto.IsOpenGroup, isGroupSession, dto.MinStudents, dto.MaxStudents,
+                dto.RegistrationDeadline, dto.Sessions);
+
         // Subject-consistency check: every ContentUnit / Lesson attached to any session must
         // belong to the course's subject. Batched into two queries so 50 sessions × N units don't
         // turn into N+1 lookups.
@@ -214,6 +218,10 @@ public class TeacherCourseService : ITeacherCourseService
             SessionDurationMinutes = dto.SessionDurationMinutes,
             Price = pricePerHour,
             MaxStudents = dto.MaxStudents,
+            IsOpenGroup = dto.IsOpenGroup,
+            MinStudents = dto.IsOpenGroup ? dto.MinStudents : null,
+            RegistrationDeadline = dto.IsOpenGroup ? dto.RegistrationDeadline : null,
+            GroupFormationStatus = dto.IsOpenGroup ? GroupFormationStatus.Forming : GroupFormationStatus.NotApplicable,
             CanIncludeInPackages = dto.CanIncludeInPackages,
             ImageUrl = dto.ImageUrl,
             Status = dto.Publish ? CourseStatus.Published : CourseStatus.Draft,
@@ -234,6 +242,10 @@ public class TeacherCourseService : ITeacherCourseService
                         Notes = s.Notes,
                         QuranContentTypeId = s.QuranContentTypeId,
                         QuranLevelId = s.QuranLevelId,
+                        ScheduledDate = dto.IsOpenGroup ? s.ScheduledDate : null,
+                        StartTime = dto.IsOpenGroup ? s.StartTime : null,
+                        TeachingModeId = dto.IsOpenGroup ? s.TeachingModeId : null,
+                        LocationId = dto.IsOpenGroup ? s.LocationId : null,
                         CreatedAt = DateTime.UtcNow
                     };
                     if (s.Units != null)
@@ -252,6 +264,27 @@ public class TeacherCourseService : ITeacherCourseService
                     return session;
                 })
                 .ToList();
+
+            // Open Group: build the canonical shared cohort sessions. They share the CourseSession
+            // nav so EF populates CourseSessionId after insert; schedule values are snapshotted here.
+            if (dto.IsOpenGroup)
+            {
+                foreach (var session in course.Sessions)
+                {
+                    course.GroupSessions.Add(new CourseGroupSession
+                    {
+                        SessionNumber = session.SessionNumber,
+                        CourseSession = session,
+                        Date = session.ScheduledDate!.Value,
+                        StartTime = session.StartTime!.Value,
+                        DurationMinutes = session.DurationMinutes,
+                        TeachingModeId = session.TeachingModeId ?? course.TeachingModeId,
+                        LocationId = session.LocationId,
+                        Status = CourseGroupSessionStatus.PendingConfirmation,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
+            }
         }
 
         await _courseRepository.AddAsync(course);
@@ -318,6 +351,21 @@ public class TeacherCourseService : ITeacherCourseService
             throw new InvalidOperationException("MaxStudents must be null for individual courses.");
         }
 
+        // Open Group mode cannot be toggled after create (it would require (re)building the fixed
+        // cohort schedule, which this endpoint does not carry). Min/deadline edits are allowed while
+        // the cohort is still Forming (enrollment lock above already blocks edits once enrolled).
+        if (dto.IsOpenGroup != course.IsOpenGroup)
+            throw new InvalidOperationException("OPEN_GROUP_MODE_LOCKED");
+        if (course.IsOpenGroup)
+        {
+            if (!dto.MinStudents.HasValue || dto.MinStudents.Value < 2)
+                throw new InvalidOperationException("MinStudents is required and must be >= 2 for Open Group courses.");
+            if (dto.MaxStudents.HasValue && dto.MinStudents.Value > dto.MaxStudents.Value)
+                throw new InvalidOperationException("MinStudents cannot exceed MaxStudents.");
+            if (!dto.RegistrationDeadline.HasValue || dto.RegistrationDeadline.Value <= DateTime.UtcNow)
+                throw new InvalidOperationException("RegistrationDeadline is required and must be in the future for Open Group courses.");
+        }
+
         var domainId = teacherSubject.Subject?.DomainId
             ?? throw new InvalidOperationException("Subject domain is required for pricing.");
         var market = await _marketResolver.ResolveForUserAsync(userId, cancellationToken);
@@ -340,6 +388,11 @@ public class TeacherCourseService : ITeacherCourseService
         course.SessionDurationMinutes = dto.SessionDurationMinutes;
         course.Price = pricePerHour;
         course.MaxStudents = dto.MaxStudents;
+        if (course.IsOpenGroup)
+        {
+            course.MinStudents = dto.MinStudents;
+            course.RegistrationDeadline = dto.RegistrationDeadline;
+        }
         course.CanIncludeInPackages = dto.CanIncludeInPackages;
         if (dto.ImageUrl != null)
             course.ImageUrl = dto.ImageUrl;
@@ -620,6 +673,39 @@ public class TeacherCourseService : ITeacherCourseService
     }
 
     /// <summary>
+    /// Open Group course validation: requires a group session type, a valid min/max, a future
+    /// registration deadline, and an absolute date + start time on every session.
+    /// </summary>
+    private static void ValidateOpenGroup(
+        bool isOpenGroup,
+        bool isGroupSession,
+        int? minStudents,
+        int? maxStudents,
+        DateTime? registrationDeadline,
+        List<CreateCourseSessionDto>? sessions)
+    {
+        if (!isOpenGroup) return;
+
+        if (!isGroupSession)
+            throw new InvalidOperationException("Open Group courses require the \"group\" session type.");
+        if (!minStudents.HasValue || minStudents.Value < 2)
+            throw new InvalidOperationException("MinStudents is required and must be >= 2 for Open Group courses.");
+        if (maxStudents.HasValue && minStudents.Value > maxStudents.Value)
+            throw new InvalidOperationException("MinStudents cannot exceed MaxStudents.");
+        if (!registrationDeadline.HasValue || registrationDeadline.Value <= DateTime.UtcNow)
+            throw new InvalidOperationException("RegistrationDeadline is required and must be in the future for Open Group courses.");
+        if (sessions == null || sessions.Count == 0)
+            throw new InvalidOperationException("Open Group courses require a session schedule.");
+
+        for (var i = 0; i < sessions.Count; i++)
+        {
+            if (!sessions[i].ScheduledDate.HasValue || !sessions[i].StartTime.HasValue)
+                throw new InvalidOperationException(
+                    $"Session {i + 1}: ScheduledDate and StartTime are required for Open Group courses.");
+        }
+    }
+
+    /// <summary>
     /// Confirms every selected ContentUnit / Lesson across all sessions belongs to the course's
     /// subject. Two batched queries (one per FK) keep this O(1) round-trips regardless of session
     /// or unit count. Throws InvalidOperationException on mismatch — the caller's handler turns
@@ -754,6 +840,16 @@ public class TeacherCourseService : ITeacherCourseService
         var hasBlocking = await _courseRepository.HasEnrollmentsAsync(course.Id);
         dto.HasBlockingEnrollments = hasBlocking;
         dto.CanEdit = course.Status != CourseStatus.Paused && !hasBlocking;
+
+        if (course.IsOpenGroup)
+        {
+            var (paid, pending) = await _courseRepository.GetOpenGroupEnrollmentCountsAsync(course.Id, cancellationToken);
+            dto.PaidEnrollmentsCount = paid;
+            dto.PendingEnrollmentsCount = pending;
+            dto.AvailableSeats = course.MaxStudents.HasValue
+                ? Math.Max(0, course.MaxStudents.Value - paid)
+                : (int?)null;
+        }
 
         TeacherDomainPricing? domainPricing = null;
         if (course.DomainId > 0 && course.TeacherId > 0)

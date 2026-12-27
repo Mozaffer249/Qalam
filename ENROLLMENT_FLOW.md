@@ -10,6 +10,11 @@ For date/availability internals see [DATE_RANGE_AND_AVAILABILITY.md](DATE_RANGE_
 
 ## Canonical rules
 
+0. **Open Group (new, additive)** — teacher-fixed cohort schedule; students enroll **directly** via
+   `POST /Student/Courses/{id}/Enroll` and **each pays their own share**; cohort confirms at
+   `MinStudents` paid and auto-cancels + refunds under the minimum at the registration deadline. Full
+   spec: **[docs/OPEN_GROUP_COURSES.md](docs/OPEN_GROUP_COURSES.md)**. The rules below describe the
+   original Individual and invitation-Group modes, which are unchanged.
 1. **Fixed only** — predefined sessions; Group requests **auto-Approve** on submit.
 2. **Individual** creates **Enrollment directly** (no `CourseEnrollmentRequest`).
 3. **Group** always uses `CourseEnrollmentRequest` (accept flow when invitees exist).

@@ -23,6 +23,9 @@ public class CourseScheduleRepository : GenericRepositoryAsync<CourseSchedule>, 
     public Task AcquireStudentBookingLockAsync(int studentId, CancellationToken ct)
         => PackageLocks.AcquireAsync(_context, $"student-booking:{studentId}", ct);
 
+    public Task AcquireCourseCapacityLockAsync(int courseId, CancellationToken ct)
+        => PackageLocks.AcquireAsync(_context, $"course-capacity:{courseId}", ct);
+
     public Task<DateTime?> GetPackageStudyEndAsync(int enrollmentId, CancellationToken ct)
         => _context.Enrollments.AsNoTracking().Where(x => x.Id == enrollmentId)
             .Select(x => x.PackageSubscription != null ? x.PackageSubscription.StudyEndsAt : null)
@@ -44,8 +47,9 @@ public class CourseScheduleRepository : GenericRepositoryAsync<CourseSchedule>, 
             .Where(cs => cs.Status == ScheduleStatus.Scheduled
                       && cs.Date >= fromDate
                       && cs.Date <= toDate
-                      && ids.Contains(cs.TeacherAvailabilityId))
-            .Select(cs => new { cs.Date, cs.TeacherAvailabilityId })
+                      && cs.TeacherAvailabilityId != null
+                      && ids.Contains(cs.TeacherAvailabilityId.Value))
+            .Select(cs => new { cs.Date, TeacherAvailabilityId = cs.TeacherAvailabilityId!.Value })
             .ToListAsync(ct);
 
         return rows.Select(r => (r.Date, r.TeacherAvailabilityId)).ToHashSet();

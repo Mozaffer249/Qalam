@@ -13,6 +13,13 @@ public interface ICourseScheduleRepository : IGenericRepositoryAsync<CourseSched
     /// by two simultaneous requests landing between the SELECT and the INSERT.
     /// </summary>
     Task AcquireStudentBookingLockAsync(int studentId, CancellationToken ct);
+
+    /// <summary>
+    /// Transaction-scoped <c>sp_getapplock</c> on <c>course-capacity:{courseId}</c>. Serializes concurrent
+    /// Open Group enrollment submits for the same course so the seat-capacity check cannot be oversold by
+    /// two simultaneous enrolls landing between the COUNT and the INSERT.
+    /// </summary>
+    Task AcquireCourseCapacityLockAsync(int courseId, CancellationToken ct);
     Task<DateTime?> GetPackageStudyEndAsync(int enrollmentId, CancellationToken ct);
     /// <summary>
     /// Returns the (Date, TeacherAvailabilityId) pairs already booked (Status = Scheduled)

@@ -21,6 +21,20 @@ public class CreateCourseDto
     public int? MaxStudents { get; set; }
     public bool CanIncludeInPackages { get; set; }
     public string? ImageUrl { get; set; }
+
+    /// <summary>
+    /// When true, this is an Open Group course: students enroll and pay independently against a
+    /// fixed cohort schedule. Requires SessionType "group", MinStudents, RegistrationDeadline, and
+    /// absolute date/time on every session. Default false (individual / invitation-group).
+    /// </summary>
+    public bool IsOpenGroup { get; set; }
+
+    /// <summary>Minimum paid enrollments to confirm an Open Group cohort (>= 2, <= MaxStudents).</summary>
+    public int? MinStudents { get; set; }
+
+    /// <summary>Enrollment cutoff (UTC) for an Open Group course.</summary>
+    public DateTime? RegistrationDeadline { get; set; }
+
     public List<CreateCourseSessionDto>? Sessions { get; set; }
     /// <summary>
     /// When true (default), course is created as Published; when false, as Draft.
@@ -38,6 +52,12 @@ public class CourseSessionDto
     public string? Notes { get; set; }
     public int? QuranContentTypeId { get; set; }
     public int? QuranLevelId { get; set; }
+    /// <summary>Fixed date for Open Group sessions; null for individual / invitation-group.</summary>
+    public DateOnly? ScheduledDate { get; set; }
+    /// <summary>Fixed start time for Open Group sessions.</summary>
+    public TimeSpan? StartTime { get; set; }
+    public int? TeachingModeId { get; set; }
+    public int? LocationId { get; set; }
     public List<CourseSessionUnitDto> Units { get; set; } = new();
 }
 
@@ -69,6 +89,16 @@ public class CreateCourseSessionDto
     public int? QuranContentTypeId { get; set; }
     /// <summary>Required when the course subject is in the Quran domain; must be null otherwise.</summary>
     public int? QuranLevelId { get; set; }
+
+    /// <summary>Fixed calendar date — required for Open Group courses, must be null otherwise.</summary>
+    public DateOnly? ScheduledDate { get; set; }
+    /// <summary>Fixed start time (platform-local) — required for Open Group courses.</summary>
+    public TimeSpan? StartTime { get; set; }
+    /// <summary>Per-session delivery mode override (Online/In-Person) for Open Group; null falls back to course mode.</summary>
+    public int? TeachingModeId { get; set; }
+    /// <summary>Location for an in-person Open Group session.</summary>
+    public int? LocationId { get; set; }
+
     public List<CreateCourseSessionUnitDto>? Units { get; set; }
 }
 
@@ -124,6 +154,9 @@ public class UpdateCourseDto
     public int? MaxStudents { get; set; }
     public bool CanIncludeInPackages { get; set; }
     public string? ImageUrl { get; set; }
+    public bool IsOpenGroup { get; set; }
+    public int? MinStudents { get; set; }
+    public DateTime? RegistrationDeadline { get; set; }
 }
 
 /// <summary>
@@ -216,6 +249,20 @@ public class CourseDetailDto
     public bool CanIncludeInPackages { get; set; }
     public string? ImageUrl { get; set; }
     public CourseStatus Status { get; set; }
+
+    // Open Group cohort fields (null / default for individual & invitation-group courses).
+    public bool IsOpenGroup { get; set; }
+    public int? MinStudents { get; set; }
+    public DateTime? RegistrationDeadline { get; set; }
+    public GroupFormationStatus GroupFormationStatus { get; set; }
+    public DateTime? ConfirmedAt { get; set; }
+    /// <summary>Count of enrollments that have paid (Active/Completed) — open group roster size.</summary>
+    public int PaidEnrollmentsCount { get; set; }
+    /// <summary>Count of enrollments awaiting payment.</summary>
+    public int PendingEnrollmentsCount { get; set; }
+    /// <summary>Remaining seats (MaxStudents - paid), null when no cap.</summary>
+    public int? AvailableSeats { get; set; }
+
     /// <summary>
     /// True when Active or Completed enrollments exist (blocks core edits).
     /// </summary>
@@ -278,6 +325,11 @@ public class CourseCatalogItemDto
     public int? MaxStudents { get; set; }
     public int? AvailableSeats { get; set; }
     public bool IsFlexible { get; set; }
+    public bool IsOpenGroup { get; set; }
+    public int? MinStudents { get; set; }
+    public int EnrolledCount { get; set; }
+    public DateTime? RegistrationDeadline { get; set; }
+    public GroupFormationStatus GroupFormationStatus { get; set; }
     public int? SessionsCount { get; set; }
     public int? SessionDurationMinutes { get; set; }
     /// <summary>True when this package can use the viewer's unused lifetime free trial.</summary>
@@ -324,6 +376,18 @@ public class CourseCatalogDetailDto
     public string? MarketCode { get; set; }
     public int? MaxStudents { get; set; }
     public int? AvailableSeats { get; set; }
+
+    // Open Group cohort fields (null / default for other course kinds).
+    public bool IsOpenGroup { get; set; }
+    public int? MinStudents { get; set; }
+    public DateTime? RegistrationDeadline { get; set; }
+    public GroupFormationStatus GroupFormationStatus { get; set; }
+    public int EnrolledCount { get; set; }
+    /// <summary>True when the student can still enroll (open, not full, before deadline, not cancelled).</summary>
+    public bool CanEnroll { get; set; }
+    /// <summary>Machine-readable reason enrollment is closed (FULL / DEADLINE_PASSED / CANCELLED / NOT_PUBLISHED); null when open.</summary>
+    public string? EnrollmentClosedReason { get; set; }
+
     public List<CourseSessionDto>? Sessions { get; set; }
     /// <summary>True when this package can use the viewer's unused lifetime free trial.</summary>
     public bool IsFreeTrialEligible { get; set; }

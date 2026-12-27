@@ -105,4 +105,28 @@ public class CourseRepository : GenericRepositoryAsync<Course>, ICourseRepositor
             .Include(c => c.Sessions)
             .OrderByDescending(c => c.CreatedAt);
     }
+
+    public async Task<List<CourseGroupSession>> GetGroupSessionsAsync(int courseId, CancellationToken ct = default)
+    {
+        return await _context.CourseGroupSessions
+            .AsNoTracking()
+            .Where(gs => gs.CourseId == courseId)
+            .OrderBy(gs => gs.SessionNumber)
+            .ToListAsync(ct);
+    }
+
+    public async Task<(int Paid, int Pending)> GetOpenGroupEnrollmentCountsAsync(int courseId, CancellationToken ct = default)
+    {
+        var rows = await _context.Enrollments.AsNoTracking()
+            .Where(e => e.CourseId == courseId && e.Kind == EnrollmentKind.OpenGroup
+                        && e.EnrollmentStatus != EnrollmentStatus.Cancelled)
+            .GroupBy(e => e.EnrollmentStatus)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+
+        var paid = rows.Where(r => r.Status == EnrollmentStatus.Active || r.Status == EnrollmentStatus.Completed)
+            .Sum(r => r.Count);
+        var pending = rows.Where(r => r.Status == EnrollmentStatus.PendingPayment).Sum(r => r.Count);
+        return (paid, pending);
+    }
 }

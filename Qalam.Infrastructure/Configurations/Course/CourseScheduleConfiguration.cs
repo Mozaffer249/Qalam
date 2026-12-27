@@ -34,6 +34,13 @@ public class CourseScheduleConfiguration : IEntityTypeConfiguration<CourseSchedu
                .HasForeignKey(e => e.TeacherAvailabilityId)
                .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasIndex(e => e.CourseGroupSessionId);
+
+        builder.HasOne(e => e.CourseGroupSession)
+               .WithMany(gs => gs.CourseSchedules)
+               .HasForeignKey(e => e.CourseGroupSessionId)
+               .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne(e => e.TeachingMode)
                .WithMany()
                .HasForeignKey(e => e.TeachingModeId)
