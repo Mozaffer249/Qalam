@@ -512,6 +512,26 @@ public class EnrollmentDetailDto
 
     /// <summary>Any pending participant id — use with single-payer pay endpoint.</summary>
     public int? PayParticipantId { get; set; }
+
+    // ─── Open Group cohort status (defaults safe for individual/invitation-group) ───
+
+    /// <summary>True when this enrollment belongs to an Open Group course.</summary>
+    public bool IsOpenGroup { get; set; }
+
+    /// <summary>Cohort formation state: 0 NotApplicable, 1 Forming, 2 Confirmed, 3 Cancelled.</summary>
+    public GroupFormationStatus GroupFormationStatus { get; set; }
+
+    /// <summary>Minimum paid enrollments needed to confirm the cohort.</summary>
+    public int? CohortMinStudents { get; set; }
+
+    /// <summary>Paid enrollments so far in the cohort.</summary>
+    public int CohortPaidCount { get; set; }
+
+    /// <summary>Remaining paid enrollments needed to confirm (0 once confirmed).</summary>
+    public int CohortNeededCount { get; set; }
+
+    /// <summary>Registration cutoff for the cohort.</summary>
+    public DateTime? CohortRegistrationDeadline { get; set; }
 }
 
 /// <summary>

@@ -117,17 +117,27 @@ Free courses / free-trial-to-zero activate immediately at enroll time.
 
 ---
 
-## Student Flutter app (separate repo) — contract
+## Student Flutter app (separate repo `qalam-1`) — implemented
 
-1. **Catalog**: show an "Open Group" badge, `enrolledCount`/`maxStudents` seats, the fixed session
-   schedule, the single total price, and `groupFormationStatus`. Disable the enroll CTA with a reason
-   when `canEnroll == false` (map `enrollmentClosedReason`).
-2. **Enroll**: `POST /Student/Courses/{id}/Enroll` → `PendingPayment` enrollment → pay via
-   `Payments/Participants`.
-3. **Awaiting confirmation**: on the enrollment detail show an "Awaiting confirmation (needs N more by
-   <deadline>)" banner while the course is `Forming`; flip to "Confirmed" or "Cancelled & refunded".
-4. Confirmation and cancellation+refund arrive as notifications (reuses the enrollment
-   approved/cancelled copies).
+Done in the working copy at `/Users/m/vscode_projects/qalam-1`:
+- **Model**: `CourseDetailsData` gains `isOpenGroup`, `minStudents`, `enrolledCount`,
+  `registrationDeadline`, `groupFormationStatus`, `canEnroll`, `enrollmentClosedReason`;
+  `CourseSession` gains `scheduledDate` / `startTime`
+  (`lib/features/courses/data/models/course_details_response.dart`).
+- **API**: `ApiEndpoints.openGroupEnroll(courseId)` + `EnrollmentRepository.createOpenGroup(...)`
+  (reuses the `CreateIndividualEnrollmentResult` shape).
+- **Detail page** (`lib/features/courses/presentation/pages/course_details.dart`): an Open Group
+  status card (formation status, enrolled/min, seats, deadline, fixed schedule) and a direct
+  "Enroll" CTA that skips slot selection, calls `createOpenGroup`, and routes to the enrollment
+  detail for payment. When `canEnroll == false` the CTA shows the mapped reason (full / deadline /
+  cancelled).
+
+Remaining mobile follow-ups:
+- **Awaiting-confirmation banner** on the enrollment detail needs the backend enrollment-detail DTO
+  to expose the cohort's `groupFormationStatus` (not yet surfaced there).
+- Guardian **child picker** on the Open Group CTA (currently enrolls the signed-in student / self;
+  the backend accepts one `studentId`).
+- "Open Group" badge + seats on the discover **list** cards.
 
 ---
 

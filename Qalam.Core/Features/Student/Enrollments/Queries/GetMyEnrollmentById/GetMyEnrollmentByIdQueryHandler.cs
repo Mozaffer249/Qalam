@@ -27,6 +27,7 @@ public class GetMyEnrollmentByIdQueryHandler : ResponseHandler,
     private readonly IMapper _mapper;
     private readonly SessionSettings _sessionSettings;
     private readonly IPolicyResolver? _policyResolver;
+    private readonly ICourseRepository? _courseRepository;
 
     public GetMyEnrollmentByIdQueryHandler(
         IStudentRepository studentRepository,
@@ -35,7 +36,8 @@ public class GetMyEnrollmentByIdQueryHandler : ResponseHandler,
         IMapper mapper,
         IOptions<SessionSettings> sessionSettings,
         IStringLocalizer<SharedResources> localizer,
-        IPolicyResolver? policyResolver = null) : base(localizer)
+        IPolicyResolver? policyResolver = null,
+        ICourseRepository? courseRepository = null) : base(localizer)
     {
         _policyResolver = policyResolver;
         _studentRepository = studentRepository;
@@ -43,6 +45,7 @@ public class GetMyEnrollmentByIdQueryHandler : ResponseHandler,
         _enrollmentRepository = enrollmentRepository;
         _mapper = mapper;
         _sessionSettings = sessionSettings.Value;
+        _courseRepository = courseRepository;
     }
 
     public async Task<Response<EnrollmentDetailDto>> Handle(
@@ -80,7 +83,36 @@ public class GetMyEnrollmentByIdQueryHandler : ResponseHandler,
             enrollment, viewingStudentId, _sessionSettings.EnforceJoinWindow);
         ApplyProgress(dto, enrollment);
 
+        await ApplyOpenGroupCohortAsync(dto, enrollment, cancellationToken);
+
         return Success(entity: dto);
+    }
+
+    private async Task ApplyOpenGroupCohortAsync(
+        EnrollmentDetailDto dto,
+        Enrollment enrollment,
+        CancellationToken cancellationToken)
+    {
+        var course = enrollment.Course;
+        if (course == null || !course.IsOpenGroup)
+            return;
+
+        dto.IsOpenGroup = true;
+        dto.GroupFormationStatus = course.GroupFormationStatus;
+        dto.CohortMinStudents = course.MinStudents;
+        dto.CohortRegistrationDeadline = course.RegistrationDeadline;
+
+        var paid = 0;
+        if (_courseRepository != null)
+        {
+            var counts = await _courseRepository.GetOpenGroupEnrollmentCountsAsync(course.Id, cancellationToken);
+            paid = counts.Paid;
+        }
+        dto.CohortPaidCount = paid;
+        dto.CohortNeededCount = course.GroupFormationStatus == GroupFormationStatus.Forming
+            && course.MinStudents.HasValue
+                ? Math.Max(0, course.MinStudents.Value - paid)
+                : 0;
     }
 
     private static void ApplyProgress(EnrollmentDetailDto dto, Enrollment enrollment)
