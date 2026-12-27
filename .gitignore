@@ -427,3 +427,8 @@ scripts/dev/*flutter*
 *firebase-adminsdk*.json
 google-services.json
 GoogleService-Info.plist
+
+# Local staging/ops migration artifacts (never commit)
+efbundle
+open_group_force.sql
+open_group_staging_migration.sql
