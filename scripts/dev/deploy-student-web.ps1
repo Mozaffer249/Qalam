@@ -66,7 +66,7 @@ $remoteBase = "/opt/qalam-student-web"
 $target = "$remoteBase/$remoteName"
 $stage = "$target.new"
 $prev = "$target.prev"
-$archive = Join-Path $env:TEMP "qalam-student-$remoteName.tar.gz"
+$archive = Join-Path ([IO.Path]::GetTempPath()) "qalam-student-$remoteName.tar.gz"
 $remoteArchive = "/tmp/qalam-student-$remoteName.tar.gz"
 
 function Info($msg) { Write-Host "-> $msg" -ForegroundColor Cyan }
