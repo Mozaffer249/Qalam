@@ -8871,7 +8871,7 @@ namespace Qalam.Infrastructure.Migrations
                     b.HasOne("Qalam.Data.Entity.Course.CourseSession", "CourseSession")
                         .WithMany()
                         .HasForeignKey("CourseSessionId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                        .OnDelete(DeleteBehavior.ClientSetNull);
 
                     b.HasOne("Qalam.Data.Entity.Common.Location", "Location")
                         .WithMany()

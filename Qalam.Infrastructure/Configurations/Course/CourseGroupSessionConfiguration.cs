@@ -25,10 +25,14 @@ public class CourseGroupSessionConfiguration : IEntityTypeConfiguration<CourseGr
                .HasForeignKey(e => e.CourseId)
                .OnDelete(DeleteBehavior.Cascade);
 
+        // ClientSetNull (not SetNull): a DB-level SET NULL here would create a
+        // second cascade path Courses -> CourseSessions -> CourseGroupSessions on
+        // top of the direct Courses -> CourseGroupSessions cascade, which SQL Server
+        // rejects (Msg 1785). EF nulls the FK client-side instead; DB uses NO ACTION.
         builder.HasOne(e => e.CourseSession)
                .WithMany()
                .HasForeignKey(e => e.CourseSessionId)
-               .OnDelete(DeleteBehavior.SetNull);
+               .OnDelete(DeleteBehavior.ClientSetNull);
 
         builder.HasOne(e => e.TeachingMode)
                .WithMany()

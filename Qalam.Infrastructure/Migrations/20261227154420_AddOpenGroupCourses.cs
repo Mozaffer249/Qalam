@@ -138,7 +138,7 @@ namespace Qalam.Infrastructure.Migrations
                         principalSchema: "course",
                         principalTable: "CourseSessions",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.SetNull);
+                        onDelete: ReferentialAction.NoAction);
                     table.ForeignKey(
                         name: "FK_CourseGroupSessions_Courses_CourseId",
                         column: x => x.CourseId,
