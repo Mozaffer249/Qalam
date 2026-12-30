@@ -284,51 +284,56 @@ Server=host.docker.internal,1433;Database=qalam_messaging_prod;User Id=qalam_pro
 
 ## 8. Backup directory + nightly cron
 
-```sh
-sudo mkdir -p /var/opt/mssql/backups
-sudo chown mssql:mssql /var/opt/mssql/backups
-sudo chmod 750 /var/opt/mssql/backups
-```
+> **⚠️ Reality check — SQL now runs as a Docker container, not this native install.**
+> On the live VPS, SQL Server runs as the **`mssql-emergency` container**; its data and backups
+> live in a Docker volume at `/data/docker/volumes/mssql_emergency_data/_data` (inside the
+> container that path is `/var/opt/mssql`). `/data` is a separate **40 GB** disk. The backup
+> tooling below is written for that reality — it issues `BACKUP` to the live instance but runs
+> `gzip`/prune on the **host volume path**. Do not assume the native `/var/opt/mssql/backups`.
+> (Reconciling the container-vs-native split is a tracked follow-up; see
+> [`../OPERATIONS_RUNBOOK.md`](../OPERATIONS_RUNBOOK.md).)
+>
+> **History:** a prior version of this script pruned `*.bak.gz` while the dumps on disk were
+> plain `*.bak` (gzip was not landing on the volume), so retention deleted nothing, `/data`
+> filled to 100 %, and SQL Server crash-looped with `PAL initialization failed. Error: 101`
+> (truncated `.system/instance_id`). The script below prunes **both** `*.bak` and `*.bak.gz`.
 
-Install the nightly backup script (run as root):
-
-```sh
-sudo tee /usr/local/bin/qalam-mssql-backup.sh > /dev/null <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-SA_PWD="$(cat /root/.mssql-sa)"
-TS="$(date +%Y%m%d_%H%M%S)"
-BACKUP_DIR=/var/opt/mssql/backups
-
-for DB in qalam_staging qalam_messaging_staging qalam_prod qalam_messaging_prod; do
-  OUT="${BACKUP_DIR}/${DB}_${TS}.bak"
-  # NOTE: no WITH COMPRESSION — not supported on Express Edition. gzip below handles compression instead.
-  /opt/mssql-tools18/bin/sqlcmd -S 127.0.0.1 -U SA -P "$SA_PWD" -C \
-    -Q "BACKUP DATABASE [${DB}] TO DISK = N'${OUT}' WITH NOFORMAT, NOINIT, NAME = '${DB}-${TS}', SKIP, NOREWIND, NOUNLOAD, STATS = 10"
-  gzip -f "${OUT}"
-done
-
-# Retain 14 days locally; offsite copy is a follow-up (rclone to S3/Wasabi).
-find "${BACKUP_DIR}" -name '*.bak.gz' -mtime +14 -delete
-EOF
-
-sudo chmod 700 /usr/local/bin/qalam-mssql-backup.sh
-```
-
-Schedule it nightly at 02:00:
+The backup, offsite, and disk-alert scripts are version-controlled in
+[`scripts/vps/`](../../scripts/vps/). Install them (run as root):
 
 ```sh
+# Backup (nightly) — see config block at the top of the script; defaults match the live VPS.
+sudo install -m 700 scripts/vps/mssql-backup.sh /usr/local/bin/qalam-mssql-backup.sh
 echo '0 2 * * * root /usr/local/bin/qalam-mssql-backup.sh >> /var/log/qalam-mssql-backup.log 2>&1' \
   | sudo tee /etc/cron.d/qalam-mssql-backup
 sudo chmod 644 /etc/cron.d/qalam-mssql-backup
+
+# Offsite copy to Wasabi (daily, 02:30) — configure the rclone remote first (see script header).
+sudo install -m 700 scripts/vps/mssql-offsite.sh /usr/local/bin/qalam-mssql-offsite.sh
+echo '30 2 * * * root /usr/local/bin/qalam-mssql-offsite.sh >> /var/log/qalam-offsite.log 2>&1' \
+  | sudo tee /etc/cron.d/qalam-mssql-offsite
+sudo chmod 644 /etc/cron.d/qalam-mssql-offsite
+
+# Disk-usage alert (every 15 min) — set QALAM_ALERT_EMAIL or QALAM_ALERT_WEBHOOK.
+sudo install -m 700 scripts/vps/disk-alert.sh /usr/local/bin/qalam-disk-alert.sh
+echo '*/15 * * * * root QALAM_ALERT_EMAIL=ops@qalam.net.sa /usr/local/bin/qalam-disk-alert.sh' \
+  | sudo tee /etc/cron.d/qalam-disk-alert
+sudo chmod 644 /etc/cron.d/qalam-disk-alert
 ```
 
-Run it once manually to confirm:
+If a one-off retention cron (`/etc/cron.daily/mssql-backup-retention`) was added during an
+incident, remove it so only `/etc/cron.d/qalam-mssql-backup` governs retention:
+
+```sh
+sudo rm -f /etc/cron.daily/mssql-backup-retention
+```
+
+Run the backup once manually to confirm:
 
 ```sh
 sudo /usr/local/bin/qalam-mssql-backup.sh
-ls -lh /var/opt/mssql/backups/
-# Expect 4 .bak.gz files owned by mssql:mssql.
+ls -lh /data/docker/volumes/mssql_emergency_data/_data/backups/
+# Expect .bak.gz files; anything older than 14 days (both .bak and .bak.gz) is pruned.
 ```
 
 ---
@@ -343,8 +348,9 @@ ls -lh /var/opt/mssql/backups/
 - [ ] Same with `qalam_prod_user` / `qalam_prod`.
 - [ ] Cross-env access denied (error 916).
 - [ ] From a container: `docker exec <any-container> nc -zv host.docker.internal 1433` succeeds.
-- [ ] `/var/opt/mssql/backups/` contains four `.bak.gz` files after running the backup script.
-- [ ] `/etc/cron.d/qalam-mssql-backup` exists with mode 644.
+- [ ] `/data/docker/volumes/mssql_emergency_data/_data/backups/` contains four `.bak.gz` files after running the backup script.
+- [ ] `/etc/cron.d/qalam-mssql-backup`, `qalam-mssql-offsite`, and `qalam-disk-alert` exist with mode 644.
+- [ ] `rclone ls wasabi:qalam-db-backups | tail` shows last night's `.bak.gz` (offsite working).
 
 When all boxes are checked, follow **[`02-after-sql-bootstrap.md`](./02-after-sql-bootstrap.md)** for the numbered steps (verify SQL → staging Docker → Nginx → HTTPS). Long-form detail: [`03-staging-setup.md`](./03-staging-setup.md).
 

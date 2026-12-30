@@ -50,15 +50,27 @@ If the migration fails: the throwaway container exits non-zero, **prod stays on 
 
 ---
 
-## 2. Nightly backup
+## 2. Nightly backup, offsite copy, disk alert
 
-Already installed by [`deployment/01-sql-server-install.md`](./deployment/01-sql-server-install.md). It runs at 02:00, dumps `.bak` for each of the four DBs to `/var/opt/mssql/backups`, gzips, and prunes anything older than 14 days.
+> **SQL runs as the `mssql-emergency` Docker container.** Backups live in its volume — host
+> path `/data/docker/volumes/mssql_emergency_data/_data/backups`, which inside the container is
+> `/var/opt/mssql/backups`. `/data` is a separate **40 GB** disk. All three scripts are
+> version-controlled in [`scripts/vps/`](../scripts/vps/); install them per
+> [`deployment/01-sql-server-install.md`](./deployment/01-sql-server-install.md) §8.
 
-Check it ran last night:
+- **Backup** (`qalam-mssql-backup.sh`, 02:00): dumps all four DBs to the volume, gzips, and prunes
+  **both** `*.bak` and `*.bak.gz` older than 14 days. (The old script pruned only `*.bak.gz` while
+  the dumps were plain `*.bak`, so nothing was deleted and `/data` filled — see §Troubleshooting.)
+- **Offsite** (`qalam-mssql-offsite.sh`, 02:30): `rclone copy` of the `.bak.gz` to Wasabi bucket
+  `qalam-db-backups` (append-only; remote retention via the bucket's lifecycle policy).
+- **Disk alert** (`qalam-disk-alert.sh`, every 15 min): warns when `/data` or `/` crosses 80 %.
+
+Check backups ran last night:
 
 ```bash
-ls -lh /var/opt/mssql/backups/*.bak.gz | sort -k9 | tail -8
+ls -lh /data/docker/volumes/mssql_emergency_data/_data/backups/*.bak.gz | sort -k9 | tail -8
 sudo tail /var/log/qalam-mssql-backup.log
+rclone ls wasabi:qalam-db-backups | tail        # offsite present?
 ```
 
 Manual run (use when you're about to do something risky):
@@ -67,27 +79,26 @@ Manual run (use when you're about to do something risky):
 sudo /usr/local/bin/qalam-mssql-backup.sh
 ```
 
-**Offsite copy is your responsibility** — local backups die with the VPS. Install `rclone`, configure a remote (Alibaba OSS / S3 / Backblaze), and add a daily push:
-
-```bash
-# Example (after `rclone config` to set up the "offsite" remote)
-sudo tee /etc/cron.d/qalam-mssql-offsite > /dev/null <<'EOF'
-30 2 * * * root rclone sync /var/opt/mssql/backups offsite:qalam-backups --max-age 2d >> /var/log/qalam-offsite.log 2>&1
-EOF
-```
-
 ---
 
 ## 3. Restore from backup (drill or real)
 
+> SQL Server sees the backups dir as `/var/opt/mssql/backups` (the container path); the host sees
+> it as `/data/docker/volumes/mssql_emergency_data/_data/backups`. `gunzip` on the host path, then
+> `RESTORE ... FROM DISK` using the **container** path.
+
 ```bash
-# 1. Pick a backup
-ls /var/opt/mssql/backups/qalam_prod_*.bak.gz | tail -3
-sudo gunzip -k /var/opt/mssql/backups/qalam_prod_20260513_020003.bak.gz
+BK=/data/docker/volumes/mssql_emergency_data/_data/backups
+
+# 1. Pick a backup and decompress it (host path).
+ls "$BK"/qalam_prod_*.bak.gz | tail -3
+sudo gunzip -k "$BK"/qalam_prod_20260513_020003.bak.gz
 # Leaves both the .bak.gz and a usable .bak.
 
 # 2. Restore into a SCRATCH database (never overwrite live prod from this script).
-sqlcmd -S 127.0.0.1 -U SA -P "$(sudo cat /root/.mssql-sa)" -C <<'SQL'
+#    sqlcmd runs INSIDE the container so the DISK paths resolve.
+docker exec -i mssql-emergency /opt/mssql-tools18/bin/sqlcmd \
+  -S localhost -U SA -P "$(sudo cat /root/.mssql-sa)" -C <<'SQL'
 RESTORE FILELISTONLY FROM DISK = N'/var/opt/mssql/backups/qalam_prod_20260513_020003.bak';
 GO
 -- Note the LogicalName values from the output and use them below.
@@ -240,7 +251,8 @@ sudo tail -F "$(docker volume inspect qalam-prod_app_logs --format '{{.Mountpoin
 | 401 on every request right after a deploy | JWT secret changed; expected for in-flight tokens. If unexpected, check `.env.prod` for an accidental edit |
 | `Database 'qalam_prod' is not accessible` | SQL login password drifted between SQL and `.env.prod`. Run §5 |
 | Migrations didn't apply but prod just got restarted | Check `MIGRATE_ON_STARTUP=false` — that's the gate doing its job. Run §1 |
-| Backups stopped | `sudo tail /var/log/qalam-mssql-backup.log` — usually disk full or SA password rotated without updating `/root/.mssql-sa` |
+| Backups stopped / growing without bound | `sudo tail /var/log/qalam-mssql-backup.log`. Causes: disk full; SA password rotated without updating `/root/.mssql-sa`; or a stale retention pattern not matching the files (must prune **both** `*.bak` and `*.bak.gz` — see §2). Check `df -h /data` and `du -sh /data/docker/volumes/mssql_emergency_data/_data/backups`. |
+| SQL container crash-loops: `PAL initialization failed. Error: 101` / `Unable to read instance id` | `/data` filled to 100 % and truncated the instance-id file. **Recovery:** free `/data` (delete old `.bak`, keep newest 1–2), then `cp -a <vol>/.system <vol>/.system.bak.$(date +%F)`, `mv <vol>/.system/instance_id <vol>/.system/instance_id.broken`, `docker start mssql-emergency`. SQL regenerates the file on boot; databases are untouched (it only governs sequential-GUID continuity). `<vol>` = `/data/docker/volumes/mssql_emergency_data/_data`. |
 | `no space left on device` / huge syslog | `sudo ls -lhS /var/log/syslog*` — delete oversized `syslog.1`, then `sudo bash scripts/vps/setup-logging-limits.sh` (see [`deployment/07-vps-logging-limits.md`](./deployment/07-vps-logging-limits.md)) |
 | Certbot renewal failing | DNS record gone, or port 80 not reachable. `sudo certbot renew --dry-run -v` for the full trace |
 
@@ -255,8 +267,8 @@ docker system df
 # Reclaim space (safe — won't touch named volumes)
 docker system prune -f
 
-# How big are the backups
-du -sh /var/opt/mssql/backups
+# How big are the backups (container volume on the 40 GB /data disk)
+du -sh /data/docker/volumes/mssql_emergency_data/_data/backups
 
 # List active connections per database
 sqlcmd -S 127.0.0.1 -U SA -P "$(sudo cat /root/.mssql-sa)" -C -Q \
