@@ -40,16 +40,22 @@ log() { echo "[$(date -Is)] $*"; }
 if [[ ! -r "$SA_PWD_FILE" ]]; then
   log "FATAL: SA password file not readable: $SA_PWD_FILE"; exit 1
 fi
-SA_PWD="$(cat "$SA_PWD_FILE")"
+# Read the SA password from the root-only file and pass it via the SQLCMDPASSWORD env var
+# (sqlcmd reads it automatically). Never put it on the command line with -P: argv is visible
+# in `ps` to other users on the host. The value lives only on the VPS, never in this repo.
+export SQLCMDPASSWORD
+SQLCMDPASSWORD="$(cat "$SA_PWD_FILE")"
 TS="$(date +%Y%m%d_%H%M%S)"
 
 run_sqlcmd() {
   local query="$1"
   if [[ "$SQLCMD_MODE" == "docker" ]]; then
-    docker exec -i "$CONTAINER" /opt/mssql-tools18/bin/sqlcmd \
-      -S localhost -U SA -P "$SA_PWD" -C -b -Q "$query"
+    # -e SQLCMDPASSWORD (name only) forwards the value from this script's env without
+    # exposing it in the docker exec argv.
+    docker exec -i -e SQLCMDPASSWORD "$CONTAINER" /opt/mssql-tools18/bin/sqlcmd \
+      -S localhost -U SA -C -b -Q "$query"
   else
-    "$HOST_SQLCMD" -S 127.0.0.1,1433 -U SA -P "$SA_PWD" -C -b -Q "$query"
+    "$HOST_SQLCMD" -S 127.0.0.1,1433 -U SA -C -b -Q "$query"
   fi
 }
 
