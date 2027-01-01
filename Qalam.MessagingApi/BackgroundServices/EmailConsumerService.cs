@@ -90,6 +90,7 @@ public class EmailConsumerService : RabbitMqConsumerBase
 
                 using var scope = _scopeFactory.CreateScope();
                 var trackingService = scope.ServiceProvider.GetRequiredService<IMessageTrackingService>();
+                var resendClient = scope.ServiceProvider.GetRequiredService<IResendEmailClient>();
 
                 if (retryCount == 0)
                 {
@@ -101,7 +102,7 @@ public class EmailConsumerService : RabbitMqConsumerBase
                     await trackingService.UpdateStatusAsync(messageId, MessageStatus.Processing);
                 }
 
-                await SendEmailDirectAsync(emailMessage);
+                await resendClient.SendAsync(emailMessage, stoppingToken);
                 await trackingService.UpdateStatusAsync(messageId, MessageStatus.Sent);
                 _logger.LogInformation("Email consumed and sent to: {To}, MessageId: {MessageId}",
                     emailMessage.To, messageId);
@@ -185,31 +186,6 @@ public class EmailConsumerService : RabbitMqConsumerBase
             Settings.EmailMaxRetries);
     }
 
-    private async Task SendEmailDirectAsync(EmailMessage emailMessage)
-    {
-        var mimeMessage = new MimeMessage();
-        mimeMessage.From.Add(new MailboxAddress(_emailSettings.FromName, _emailSettings.FromEmail));
-        mimeMessage.To.Add(MailboxAddress.Parse(emailMessage.To));
-        mimeMessage.Subject = emailMessage.Subject;
-        SystemEmailMime.ApplySystemMailHeaders(mimeMessage, _emailSettings);
-
-        var builder = new BodyBuilder();
-        if (emailMessage.IsHtml)
-            builder.HtmlBody = SystemEmailMime.EnsureDoNotReplyHtmlFooter(emailMessage.Body);
-        else
-            builder.TextBody = SystemEmailMime.EnsureDoNotReplyTextFooter(emailMessage.Body);
-        mimeMessage.Body = builder.ToMessageBody();
-
-        using var smtp = new SmtpClient();
-        await smtp.ConnectAsync(_emailSettings.Host, _emailSettings.Port, FromEmailSettings(_emailSettings));
-
-        if (!string.IsNullOrEmpty(_emailSettings.UserName))
-            await smtp.AuthenticateAsync(_emailSettings.UserName, _emailSettings.Password);
-
-        await smtp.SendAsync(mimeMessage);
-        await smtp.DisconnectAsync(true);
-    }
-
     private async Task RepublishForRetryAsync(byte[] body, int nextRetryCount)
     {
         var properties = new BasicProperties
@@ -281,6 +257,9 @@ public class EmailConsumerService : RabbitMqConsumerBase
     {
         for (var current = ex; current != null; current = current.InnerException)
         {
+            if (current is ResendApiException resendEx && resendEx.IsPermanent)
+                return true;
+
             if (current is SmtpCommandException smtpEx)
             {
                 var code = (int)smtpEx.StatusCode;

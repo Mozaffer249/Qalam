@@ -84,6 +84,7 @@ public class NotificationDispatcher : INotificationDispatcher
                     To = email,
                     Subject = $"{content.TitleAr} | {content.TitleEn}",
                     Body = body,
+                    Kind = EmailKind.Notification,
                     QueuedAt = DateTime.UtcNow
                 });
             }

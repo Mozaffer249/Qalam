@@ -237,6 +237,7 @@ public class OpenSessionRequestTargetingService : IOpenSessionRequestTargetingSe
                         To = email!,
                         Subject = subject,
                         Body = emailBody,
+                        Kind = EmailKind.Notification,
                         QueuedAt = now
                     });
                 }

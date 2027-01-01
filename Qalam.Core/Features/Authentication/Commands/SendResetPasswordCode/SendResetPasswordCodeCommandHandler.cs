@@ -108,7 +108,7 @@ namespace Qalam.Core.Features.Authentication.Commands.SendResetPasswordCode
                 var emailSubject = "Password Reset Code - Qalam";
                 var emailBody = BuildPasswordResetEmailBody(user, otpCode);
 
-                await _emailService.SendEmailAsync(user.Email!, emailSubject, emailBody, SendingStrategy.Queued);
+                await _emailService.SendEmailAsync(user.Email!, emailSubject, emailBody, SendingStrategy.Queued, EmailKind.Otp);
 
                 _logger.LogInformation("Password reset email queued for {Email}. User ID: {UserId}, OTP: {OtpCode}",
                     user.Email, user.Id, otpCode);

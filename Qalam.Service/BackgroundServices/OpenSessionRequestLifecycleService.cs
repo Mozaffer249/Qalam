@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Qalam.Data.Entity.Identity;
+using Qalam.Data.Entity.Common.Enums;
 using Qalam.Data.Entity.Messaging;
 using Qalam.Data.Helpers;
 using Qalam.Infrastructure.Abstracts;
@@ -200,6 +201,7 @@ public class OpenSessionRequestLifecycleService : BackgroundService
                             To = email,
                             Subject = "طلب موجَّه على وشك الانتهاء",
                             Body = $"طلب جلسات موجَّه إليك سينتهي خلال أقل من {hours} ساعة.",
+                            Kind = EmailKind.Reminder,
                             QueuedAt = DateTime.UtcNow
                         });
                     }
@@ -228,6 +230,7 @@ public class OpenSessionRequestLifecycleService : BackgroundService
                 To = user.Email,
                 Subject = subject,
                 Body = body,
+                Kind = EmailKind.Notification,
                 QueuedAt = DateTime.UtcNow
             });
         }

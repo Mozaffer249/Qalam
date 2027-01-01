@@ -2,6 +2,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Qalam.Data.DTOs.Auth;
+using Qalam.Data.Entity.Common.Enums;
 using Qalam.Data.Entity.Identity;
 using Qalam.Infrastructure.Abstracts;
 using Qalam.Service.Abstracts;
@@ -166,7 +167,7 @@ public class OtpServiceReviewerBypassTests
 
         Assert.NotNull(result);
         sms.Verify(s => s.SendSmsAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
-        email.Verify(e => e.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        email.Verify(e => e.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<EmailKind>()), Times.Never);
         loginOtpRepo.Verify(r => r.AddAsync(It.IsAny<LoginOtp>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 

@@ -4090,6 +4090,58 @@ namespace Qalam.Infrastructure.Migrations
                     b.ToTable("UserLegalConsents", "legal");
                 });
 
+            modelBuilder.Entity("Qalam.Data.Entity.Messaging.EmailDeliveryEvent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("MessageId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ProviderMessageId")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("SvixId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email");
+
+                    b.HasIndex("MessageId");
+
+                    b.HasIndex("SvixId")
+                        .IsUnique();
+
+                    b.ToTable("EmailDeliveryEvents", "messaging");
+                });
+
             modelBuilder.Entity("Qalam.Data.Entity.Messaging.EmailSuppression", b =>
                 {
                     b.Property<int>("Id")
@@ -8870,8 +8922,7 @@ namespace Qalam.Infrastructure.Migrations
 
                     b.HasOne("Qalam.Data.Entity.Course.CourseSession", "CourseSession")
                         .WithMany()
-                        .HasForeignKey("CourseSessionId")
-                        .OnDelete(DeleteBehavior.ClientSetNull);
+                        .HasForeignKey("CourseSessionId");
 
                     b.HasOne("Qalam.Data.Entity.Common.Location", "Location")
                         .WithMany()

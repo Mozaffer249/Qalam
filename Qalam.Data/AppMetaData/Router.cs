@@ -652,5 +652,10 @@ namespace Qalam.Data.AppMetaData
         public const string MessagingHistory = Messaging + "/History";
         public const string MessagingHealth = Messaging + "/Health";
         #endregion
+
+        #region Webhooks
+        public const string Webhooks = Rule + "Webhooks";
+        public const string ResendWebhook = Webhooks + "/Resend";
+        #endregion
     }
 }
