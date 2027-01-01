@@ -33,6 +33,7 @@ namespace Qalam.Service
             services.AddTransient<IMessageTrackingService, MessageTrackingService>();
             services.AddSingleton<IEmailDeliverabilityChecker, EmailDeliverabilityChecker>();
             services.AddScoped<IEmailSuppressionService, EmailSuppressionService>();
+            services.AddScoped<IResendWebhookService, ResendWebhookService>();
             services.AddScoped<IChatEmailNotifier, ChatEmailNotifier>();
 
             // Teacher Registration Services

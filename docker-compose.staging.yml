@@ -67,14 +67,15 @@ services:
       - EmailSettings__EnableSsl=true
       - EmailSettings__SecureSocketMode=${EMAIL_SECURE_SOCKET_MODE:-SslOnConnect}
       - EmailSettings__DefaultStrategy=Queued
-      - BounceIngestSettings__Enabled=${EMAIL_IMAP_ENABLED:-false}
-      - BounceIngestSettings__Host=${EMAIL_IMAP_HOST:-}
-      - BounceIngestSettings__Port=${EMAIL_IMAP_PORT:-993}
-      - BounceIngestSettings__UseSsl=${EMAIL_IMAP_SSL:-true}
-      - BounceIngestSettings__UserName=${EMAIL_IMAP_USERNAME:-}
-      - BounceIngestSettings__Password=${EMAIL_IMAP_PASSWORD:-}
-      - BounceIngestSettings__ProcessedFolder=${EMAIL_IMAP_PROCESSED_FOLDER:-}
-      - BounceIngestSettings__PollIntervalMinutes=${EMAIL_IMAP_POLL_MINUTES:-5}
+      # Resend (HTTP API) — the live email transport. Bounces/complaints arrive via webhooks on the API.
+      - ResendSettings__ApiKey=${RESEND_API_KEY}
+      - ResendSettings__SendingDomain=${RESEND_SENDING_DOMAIN:-staging-notify.qalam.net.sa}
+      - ResendSettings__FromName=${RESEND_FROM_NAME:-Qalam}
+      - ResendSettings__ReplyToEmail=${RESEND_REPLY_TO:-}
+      - ResendSettings__SubjectTag=${RESEND_SUBJECT_TAG:-[STAGING]}
+      - ResendSettings__RestrictRecipients=${RESEND_RESTRICT_RECIPIENTS:-true}
+      - ResendSettings__AllowedRecipientsCsv=${RESEND_ALLOWED_RECIPIENTS:-}
+      - ResendSettings__EnvironmentName=staging
       - SmsSettings__AccountSid=${TWILIO_ACCOUNT_SID:-}
       - SmsSettings__AuthToken=${TWILIO_AUTH_TOKEN:-}
       - SmsSettings__FromNumber=${TWILIO_FROM_NUMBER:-}
@@ -127,6 +128,7 @@ services:
       - ASPNETCORE_ENVIRONMENT=Staging
       - ASPNETCORE_URLS=http://+:80
       - ConnectionStrings__dbcontext=${DB_CONNECTION_STRING}
+      - ResendSettings__WebhookSigningSecret=${RESEND_WEBHOOK_SECRET:-}
       - MIGRATE_ON_STARTUP=${MIGRATE_ON_STARTUP:-true}
       - SEED_DEFAULT_ADMIN=${SEED_DEFAULT_ADMIN:-true}
       - DEFAULT_ADMIN_EMAIL=${DEFAULT_ADMIN_EMAIL:-}

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Qalam.Data.Entity.Common.Enums;
 using Qalam.Data.Entity.Identity;
 using Qalam.Infrastructure.Abstracts;
 using Qalam.Service.Abstracts;
@@ -178,7 +179,7 @@ public class OtpService : IOtpService
             var body = LoginOtpEmailTemplate.BuildHtmlBody(otpCode, expiryMinutes, options.Persona);
             try
             {
-                await _emailService.SendEmailAsync(deliveryEmail!, subject, body);
+                await _emailService.SendEmailAsync(deliveryEmail!, subject, body, EmailKind.Otp);
                 // With the default Queued strategy this only confirms the message landed on the
                 // RabbitMQ email-queue — actual SMTP delivery happens later in the
                 // MessagingApi.EmailConsumerService. With the Direct strategy this confirms SMTP success.

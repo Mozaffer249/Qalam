@@ -28,7 +28,7 @@ builder.Services.AddDbContext<MessagingDbContext>(options =>
 
 // Configuration
 builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("EmailSettings"));
-builder.Services.Configure<BounceIngestSettings>(builder.Configuration.GetSection("BounceIngestSettings"));
+builder.Services.Configure<ResendSettings>(builder.Configuration.GetSection("ResendSettings"));
 builder.Services.Configure<SmsSettings>(builder.Configuration.GetSection("SmsSettings"));
 builder.Services.Configure<PushSettings>(builder.Configuration.GetSection("PushNotificationSettings"));
 builder.Services.Configure<RabbitMQSettings>(builder.Configuration.GetSection("RabbitMQSettings"));
@@ -41,6 +41,7 @@ builder.Services.Configure<StorageSettings>(builder.Configuration.GetSection("St
 builder.Services.AddSingleton<IConsumerLivenessTracker, ConsumerLivenessTracker>();
 builder.Services.AddSingleton<IMessageQueueService, RabbitMQService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddHttpClient<IResendEmailClient, ResendEmailClient>();
 builder.Services.AddScoped<ISmsService, SmsService>();
 builder.Services.AddScoped<IPushNotificationService, PushNotificationService>();
 builder.Services.AddScoped<IMessageTrackingService, MessageTrackingService>();
@@ -59,7 +60,8 @@ builder.Services.AddHostedService<OpenSessionRequestAttachmentConsumer>();
 builder.Services.AddHostedService<TeacherContentFileUploadConsumer>();
 builder.Services.AddHostedService<CourseImageUploadConsumer>();
 builder.Services.AddHostedService<SessionComplaintAttachmentConsumer>();
-builder.Services.AddHostedService<BounceIngestionService>();
+// IMAP bounce ingestion retired — bounce/complaint handling is now driven by Resend webhooks
+// received on Qalam.Api (/Api/V1/Webhooks/Resend).
 builder.Services.AddHostedService<LrsStatementConsumer>();
 
 // LRS HTTP client (consumer loads credentials from DB per-request)

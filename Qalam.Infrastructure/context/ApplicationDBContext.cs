@@ -213,6 +213,7 @@ namespace Qalam.Infrastructure.context
         // Messaging Schema DbSets
         public DbSet<MessageLog> MessageLogs { get; set; }
         public DbSet<EmailSuppression> EmailSuppressions { get; set; }
+        public DbSet<EmailDeliveryEvent> EmailDeliveryEvents { get; set; }
         public DbSet<UserDeviceToken> UserDeviceTokens { get; set; }
         public DbSet<UserNotification> UserNotifications { get; set; }
 

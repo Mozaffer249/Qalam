@@ -1,9 +1,6 @@
-using MailKit.Net.Smtp;
-using MailKit.Security;
 using Microsoft.Extensions.Options;
 using MimeKit;
 using Qalam.MessagingApi.Configuration;
-using static Qalam.MessagingApi.Configuration.SmtpSecureSocketOptions;
 using Qalam.MessagingApi.Models.Entities;
 using Qalam.MessagingApi.Models.Enums;
 using Qalam.MessagingApi.Services.Interfaces;
@@ -12,29 +9,30 @@ namespace Qalam.MessagingApi.Services;
 
 public class EmailService : IEmailService
 {
-    private readonly EmailSettings _emailSettings;
+    private readonly ResendSettings _resendSettings;
     private readonly ILogger<EmailService> _logger;
     private readonly IMessageQueueService _messageQueueService;
     private readonly IEmailSuppressionService _suppressionService;
+    private readonly IResendEmailClient _resendClient;
 
     public EmailService(
-        IOptions<EmailSettings> emailSettings,
+        IOptions<ResendSettings> resendSettings,
         ILogger<EmailService> logger,
         IMessageQueueService messageQueueService,
-        IEmailSuppressionService suppressionService)
+        IEmailSuppressionService suppressionService,
+        IResendEmailClient resendClient)
     {
-        _emailSettings = emailSettings.Value;
+        _resendSettings = resendSettings.Value;
         _logger = logger;
         _messageQueueService = messageQueueService;
         _suppressionService = suppressionService;
+        _resendClient = resendClient;
     }
 
-    public async Task SendEmailAsync(string email, string subject, string message)
-    {
-        await SendEmailAsync(email, subject, message, _emailSettings.DefaultStrategy);
-    }
+    public Task SendEmailAsync(string email, string subject, string message, EmailKind kind = EmailKind.NoReply)
+        => SendEmailAsync(email, subject, message, SendingStrategy.Queued, kind);
 
-    public async Task SendEmailAsync(string email, string subject, string message, SendingStrategy strategy)
+    public async Task SendEmailAsync(string email, string subject, string message, SendingStrategy strategy, EmailKind kind = EmailKind.NoReply)
     {
         EnsureValidEmailAddress(email);
 
@@ -47,54 +45,34 @@ public class EmailService : IEmailService
         switch (strategy)
         {
             case SendingStrategy.Direct:
-                await SendDirectAsync(email, subject, message);
+                await SendDirectAsync(email, subject, message, kind);
                 break;
             case SendingStrategy.Queued:
-                await QueueEmailAsync(email, subject, message);
+                await QueueEmailAsync(email, subject, message, kind);
                 break;
             case SendingStrategy.Fallback:
-                await SendWithFallbackAsync(email, subject, message);
+                await SendWithFallbackAsync(email, subject, message, kind);
                 break;
             default:
                 throw new ArgumentException($"Unknown email sending strategy: {strategy}");
         }
     }
 
-    private async Task SendDirectAsync(string email, string subject, string body)
+    private async Task SendDirectAsync(string email, string subject, string body, EmailKind kind)
     {
-        try
+        var resendId = await _resendClient.SendAsync(new EmailMessage
         {
-            var mimeMessage = new MimeMessage();
-            mimeMessage.From.Add(new MailboxAddress(_emailSettings.FromName, _emailSettings.FromEmail));
-            mimeMessage.To.Add(MailboxAddress.Parse(email));
-            mimeMessage.Subject = subject;
-            SystemEmailMime.ApplySystemMailHeaders(mimeMessage, _emailSettings);
-
-            var builder = new BodyBuilder
-            {
-                HtmlBody = SystemEmailMime.EnsureDoNotReplyHtmlFooter(body)
-            };
-            mimeMessage.Body = builder.ToMessageBody();
-
-            using var smtp = new SmtpClient();
-            await smtp.ConnectAsync(_emailSettings.Host, _emailSettings.Port, FromEmailSettings(_emailSettings));
-
-            if (!string.IsNullOrEmpty(_emailSettings.UserName))
-                await smtp.AuthenticateAsync(_emailSettings.UserName, _emailSettings.Password);
-
-            await smtp.SendAsync(mimeMessage);
-            await smtp.DisconnectAsync(true);
-
-            _logger.LogInformation("Email sent successfully (Direct) to: {Email}", email);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to send email to: {Email}", email);
-            throw;
-        }
+            MessageId = Guid.NewGuid().ToString(),
+            To = email,
+            Subject = subject,
+            Body = body,
+            IsHtml = true,
+            Kind = kind
+        });
+        _logger.LogInformation("Email sent via Resend (Direct) to: {Email} (ResendId: {ResendId})", email, resendId);
     }
 
-    private async Task QueueEmailAsync(string email, string subject, string body)
+    private async Task QueueEmailAsync(string email, string subject, string body, EmailKind kind)
     {
         await _messageQueueService.QueueEmailAsync(new EmailMessage
         {
@@ -102,23 +80,24 @@ public class EmailService : IEmailService
             To = email,
             Subject = subject,
             Body = body,
-            IsHtml = true
+            IsHtml = true,
+            Kind = kind
         });
         _logger.LogInformation("Email queued for delivery to: {Email}", email);
     }
 
-    private async Task SendWithFallbackAsync(string email, string subject, string body)
+    private async Task SendWithFallbackAsync(string email, string subject, string body, EmailKind kind)
     {
         try
         {
-            await SendDirectAsync(email, subject, body);
+            await SendDirectAsync(email, subject, body, kind);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Direct email failed to: {Email}, falling back to queue", email);
             try
             {
-                await QueueEmailAsync(email, subject, body);
+                await QueueEmailAsync(email, subject, body, kind);
             }
             catch (Exception queueEx)
             {

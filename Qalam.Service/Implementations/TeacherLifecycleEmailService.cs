@@ -99,7 +99,7 @@ public class TeacherLifecycleEmailService : ITeacherLifecycleEmailService
             var loginUrl = ResolveLoginUrl();
             var body = buildBody(loginUrl);
 
-            await _emailService.SendEmailAsync(email, subject, body, SendingStrategy.Queued);
+            await _emailService.SendEmailAsync(email, subject, body, SendingStrategy.Queued, EmailKind.Notification);
 
             _logger.LogInformation(
                 "Queued teacher lifecycle email ({Event}) for teacher {TeacherId}",

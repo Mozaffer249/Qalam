@@ -76,6 +76,8 @@ builder.Services.Configure<Qalam.Data.Helpers.EnrollmentSettings>(
     builder.Configuration.GetSection("EnrollmentSettings"));
 builder.Services.Configure<Qalam.Data.Helpers.PaymentSettings>(
     builder.Configuration.GetSection("PaymentSettings"));
+builder.Services.Configure<Qalam.Data.Helpers.ResendWebhookSettings>(
+    builder.Configuration.GetSection("ResendSettings"));
 builder.Services.Configure<Qalam.Data.Helpers.OpenSessionOfferSettings>(
     builder.Configuration.GetSection("OpenSessionOfferSettings"));
 builder.Services.Configure<Qalam.Data.Helpers.OpenSessionRequestSettings>(

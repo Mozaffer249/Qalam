@@ -168,7 +168,7 @@ namespace Qalam.Core.Features.Authentication.Commands.Register
                 var emailSubject = "Confirm Your Email - Qalam";
                 var emailBody = BuildConfirmationEmailBody(user, otpCode);
 
-                await _emailService.SendEmailAsync(user.Email!, emailSubject, emailBody, SendingStrategy.Queued);
+                await _emailService.SendEmailAsync(user.Email!, emailSubject, emailBody, SendingStrategy.Queued, EmailKind.Otp);
 
                 _logger.LogInformation("Confirmation email queued for {Email}. User ID: {UserId}, OTP: {OtpCode}",
                     user.Email, user.Id, otpCode);

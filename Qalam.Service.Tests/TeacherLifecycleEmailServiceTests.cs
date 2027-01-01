@@ -27,8 +27,8 @@ public class TeacherLifecycleEmailServiceTests
                 TeacherEmail,
                 It.IsAny<string>(),
                 It.IsAny<string>(),
-                SendingStrategy.Queued))
-            .Callback<string, string, string, SendingStrategy>((_, _, body, _) => capturedBody = body)
+                SendingStrategy.Queued, It.IsAny<EmailKind>()))
+            .Callback<string, string, string, SendingStrategy, EmailKind>((_, _, body, _, _) => capturedBody = body)
             .Returns(Task.CompletedTask);
 
         var service = BuildService(emailService.Object, "http://localhost:3000/");
@@ -40,7 +40,7 @@ public class TeacherLifecycleEmailServiceTests
                 TeacherEmail,
                 TeacherLifecycleEmailTemplates.BuildRegistrationReceivedSubject(),
                 It.IsAny<string>(),
-                SendingStrategy.Queued),
+                SendingStrategy.Queued, It.IsAny<EmailKind>()),
             Times.Once);
 
         Assert.NotNull(capturedBody);
@@ -58,8 +58,8 @@ public class TeacherLifecycleEmailServiceTests
                 TeacherEmail,
                 It.IsAny<string>(),
                 It.IsAny<string>(),
-                SendingStrategy.Queued))
-            .Callback<string, string, string, SendingStrategy>((_, _, body, _) => capturedBody = body)
+                SendingStrategy.Queued, It.IsAny<EmailKind>()))
+            .Callback<string, string, string, SendingStrategy, EmailKind>((_, _, body, _, _) => capturedBody = body)
             .Returns(Task.CompletedTask);
 
         var service = BuildService(emailService.Object);
@@ -84,7 +84,7 @@ public class TeacherLifecycleEmailServiceTests
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<string>(),
-                It.IsAny<SendingStrategy>()),
+                It.IsAny<SendingStrategy>(), It.IsAny<EmailKind>()),
             Times.Never);
     }
 
@@ -97,7 +97,7 @@ public class TeacherLifecycleEmailServiceTests
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<string>(),
-                SendingStrategy.Queued))
+                SendingStrategy.Queued, It.IsAny<EmailKind>()))
             .ThrowsAsync(new InvalidOperationException("SMTP down"));
 
         var service = BuildService(emailService.Object);
