@@ -33,6 +33,9 @@ DATABASES="${QALAM_DATABASES:-qalam_staging qalam_messaging_staging qalam_prod q
 #   docker -> exec into the container (use only if the image ships sqlcmd at /opt/mssql-tools18/bin)
 SQLCMD_MODE="${QALAM_SQLCMD_MODE:-host}"
 HOST_SQLCMD="${QALAM_HOST_SQLCMD:-/opt/mssql-tools18/bin/sqlcmd}"
+# Refuse to start a backup if the backups filesystem has less than this much free space (MB).
+# Backups + live DB share one disk here; running it near-full is what caused the outage.
+MIN_FREE_MB="${QALAM_MIN_FREE_MB:-6144}"
 # --------------------------------------------------------------------------
 
 log() { echo "[$(date -Is)] $*"; }
@@ -47,6 +50,17 @@ export SQLCMDPASSWORD
 SQLCMDPASSWORD="$(cat "$SA_PWD_FILE")"
 TS="$(date +%Y%m%d_%H%M%S)"
 
+# Pre-flight: never start a backup when the disk is already tight. A full disk DURING a BACKUP
+# is what truncated instance_id and took SQL Server down — fail loud instead of filling it.
+if [[ ! -d "$BACKUP_DIR_HOST" ]]; then
+  log "FATAL: backups dir not found on host: $BACKUP_DIR_HOST"; exit 1
+fi
+FREE_MB="$(df -Pm "$BACKUP_DIR_HOST" | awk 'NR==2 {print $4}')"
+if (( FREE_MB < MIN_FREE_MB )); then
+  log "FATAL: only ${FREE_MB} MB free on $BACKUP_DIR_HOST (need >= ${MIN_FREE_MB}). Aborting before it fills."
+  exit 1
+fi
+
 run_sqlcmd() {
   local query="$1"
   if [[ "$SQLCMD_MODE" == "docker" ]]; then
@@ -59,15 +73,24 @@ run_sqlcmd() {
   fi
 }
 
-# 1. Dump each database. BACKUP writes to the path as SQL Server sees it (the volume).
+# 1. Dump each database, then compress it IMMEDIATELY before moving to the next one. Per-DB
+#    compression keeps peak disk low: only one uncompressed .bak exists at a time, instead of
+#    all four at once (which could refill the shared disk). BACKUP writes to the path as SQL
+#    Server sees it (BACKUP_DIR_IN_SQL); the file lands on the host at BACKUP_DIR_HOST.
 for DB in $DATABASES; do
   OUT_SQL="${BACKUP_DIR_IN_SQL}/${DB}_${TS}.bak"
+  OUT_HOST="${BACKUP_DIR_HOST}/${DB}_${TS}.bak"
   log "backing up ${DB} -> ${OUT_SQL}"
   run_sqlcmd "BACKUP DATABASE [${DB}] TO DISK = N'${OUT_SQL}' WITH NOFORMAT, NOINIT, NAME = '${DB}-${TS}', SKIP, NOREWIND, NOUNLOAD, STATS = 10"
+  if [[ -f "$OUT_HOST" ]]; then
+    gzip -f "$OUT_HOST" || log "WARN gzip failed for $OUT_HOST (age-based prune will still clean it up)"
+  else
+    # If this fires, BACKUP_DIR_IN_SQL and BACKUP_DIR_HOST don't point at the same volume.
+    log "WARN expected backup not found at host path: $OUT_HOST — check the volume mapping"
+  fi
 done
 
-# 2. Compress on the host (Express edition can't WITH COMPRESSION). A single gzip failure
-#    must NOT abort the retention step below, so we swallow per-file errors.
+# 2. Safety net: compress any stray uncompressed .bak left behind (e.g. from an interrupted run).
 find "$BACKUP_DIR_HOST" -maxdepth 1 -name '*.bak' -type f -print0 | while IFS= read -r -d '' f; do
   gzip -f "$f" || log "WARN gzip failed for $f (age-based prune will still clean it up)"
 done
