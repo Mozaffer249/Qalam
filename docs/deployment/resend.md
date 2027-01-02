@@ -54,22 +54,23 @@ Both bind the `ResendSettings` config section.
 ## 3. DNS records (root domain — add once, serves both envs)
 
 Add the domain **`qalam.net.sa`** in Resend and add the records it generates to the `qalam.net.sa`
-DNS zone. Sending-only — do **not** change the existing root `MX` or the `info@qalam.net.sa` mailbox.
+DNS zone. Resend's current setup is **CNAME-based**, so there is **no change to the existing root SPF
+TXT or MX** — the CNAMEs delegate DKIM + return-path to Resend's managed subdomains, and DMARC passes
+via DKIM alignment on `qalam.net.sa`. The existing `info@qalam.net.sa` mailbox is untouched.
 
-> **⚠️ SPF must be MERGED, not duplicated.** `qalam.net.sa` already has an SPF record for the
-> existing mailbox (dmail.sa). A domain may have only **one** SPF TXT record — add Resend's include
-> to the existing one; do not create a second SPF record (that breaks SPF for both senders):
-> `v=spf1 include:_spf.dmail.sa include:amazonses.com ~all` (use the exact includes Resend + dmail show).
+The three records (copy the **full** Content from the Resend dashboard — values are account-specific):
 
-| Type | Host | Value | Notes |
-|---|---|---|---|
-| TXT | `resend._domainkey.qalam.net.sa` | DKIM key from Resend | New selector — won't collide with existing DKIM. |
-| TXT | `qalam.net.sa` (root) | merged SPF (above) | **Edit the existing record**, don't add a second. |
-| MX | as Resend shows (e.g. `send.qalam.net.sa`) | `feedback-smtp.<region>.amazonses.com` | Only if Resend lists it (a send-subdomain for bounces — does not affect root MX). |
-| TXT | `_dmarc.qalam.net.sa` | `v=DMARC1; p=none; rua=mailto:dmarc@qalam.net.sa` | Keep any existing `_dmarc`; start at `p=none`, tighten later. |
+| Type | Name (relative to qalam.net.sa) | Content |
+|---|---|---|
+| TXT | `resend._domainkey` | `p=MIG…QAB` (full DKIM public key) |
+| CNAME | `rsend` | `rsend-<region>.….mta.net` |
+| CNAME | `send` | `send.for….mta.net` |
 
-Use the **exact** values Resend generates (they differ per account/region). Click **Verify** in Resend
-and wait for all records to go green before sending.
+- Leave Resend's **"Enable receiving"** toggle **off** (send-only; no inbound).
+- **Cloudflare:** set the two CNAMEs to **DNS only** (not proxied/orange-cloud).
+- Enter `Name` values relative to the zone (`resend._domainkey`, `rsend`, `send`); don't double the domain.
+
+Click **"I've added the records"** → **Verify** in Resend; wait for all three to go green before sending.
 
 ---
 
@@ -88,7 +89,7 @@ and wait for all records to go green before sending.
 ## 5. Rollout & validation checklist
 
 **Staging first:**
-1. Add the `qalam.net.sa` domain in Resend and verify its DNS (one domain serves both envs; verification is independent of the code cutover). Remember to **merge** the SPF record (§3).
+1. Add the `qalam.net.sa` domain in Resend and add its 3 CNAME/TXT records (§3), then Verify. One domain serves both envs; verification is independent of the code cutover.
 2. Set `ResendSettings`/`RESEND_*` in `.env.staging` (`RESTRICT_RECIPIENTS=true`, allowlist your testers).
 3. Add the staging webhook endpoint in Resend; copy its secret into `RESEND_WEBHOOK_SECRET`.
 4. Deploy staging (`docker compose -f docker-compose.staging.yml -p qalam-staging --env-file .env.staging up -d --build`).
