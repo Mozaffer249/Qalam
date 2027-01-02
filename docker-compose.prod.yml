@@ -69,7 +69,7 @@ services:
       - EmailSettings__DefaultStrategy=Queued
       # Resend (HTTP API) — the live email transport. Bounces/complaints arrive via webhooks on the API.
       - ResendSettings__ApiKey=${RESEND_API_KEY}
-      - ResendSettings__SendingDomain=${RESEND_SENDING_DOMAIN:-notify.qalam.net.sa}
+      - ResendSettings__SendingDomain=${RESEND_SENDING_DOMAIN:-qalam.net.sa}
       - ResendSettings__FromName=${RESEND_FROM_NAME:-Qalam}
       - ResendSettings__ReplyToEmail=${RESEND_REPLY_TO:-info@qalam.net.sa}
       - ResendSettings__SubjectTag=${RESEND_SUBJECT_TAG:-}

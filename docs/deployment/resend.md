@@ -1,8 +1,12 @@
 # Resend Email Integration
 
 Transactional email is sent through the **Resend HTTP API** (replacing SMTP). Bounces and
-complaints arrive via **Resend webhooks** (replacing the old IMAP bounce poller). Staging and
-production are fully isolated: separate sending domains, API keys, and webhook secrets.
+complaints arrive via **Resend webhooks** (replacing the old IMAP bounce poller).
+
+Both environments send from the **root domain `qalam.net.sa`** (one verified Resend domain, one set
+of DNS records). Staging and production are isolated by a **separate staging API key**, the
+**staging recipient allowlist**, and a **`[STAGING]` subject tag** — not by a separate domain.
+Each environment has its own webhook endpoint + signing secret.
 
 ---
 
@@ -35,7 +39,7 @@ Set these in `.env.staging` / `.env.prod` (secrets never committed). Consumed by
 |---|---|---|
 | `RESEND_API_KEY` | staging key (`re_...`) | prod key (`re_...`) |
 | `RESEND_WEBHOOK_SECRET` | staging `whsec_...` | prod `whsec_...` |
-| `RESEND_SENDING_DOMAIN` | `staging-notify.qalam.net.sa` | `notify.qalam.net.sa` |
+| `RESEND_SENDING_DOMAIN` | `qalam.net.sa` | `qalam.net.sa` |
 | `RESEND_FROM_NAME` | `Qalam` | `Qalam` |
 | `RESEND_REPLY_TO` | *(blank)* | `info@qalam.net.sa` |
 | `RESEND_SUBJECT_TAG` | `[STAGING]` | *(blank)* |
@@ -47,22 +51,25 @@ Both bind the `ResendSettings` config section.
 
 ---
 
-## 3. DNS records (per domain, no impact to existing MX/mailbox)
+## 3. DNS records (root domain — add once, serves both envs)
 
-Add the records Resend shows after "Add Domain" for each domain. These are for **sending only** —
-do **not** change the existing `qalam.net.sa` MX or mailbox records.
+Add the domain **`qalam.net.sa`** in Resend and add the records it generates to the `qalam.net.sa`
+DNS zone. Sending-only — do **not** change the existing root `MX` or the `info@qalam.net.sa` mailbox.
 
-For each of `staging-notify.qalam.net.sa` and `notify.qalam.net.sa`:
+> **⚠️ SPF must be MERGED, not duplicated.** `qalam.net.sa` already has an SPF record for the
+> existing mailbox (dmail.sa). A domain may have only **one** SPF TXT record — add Resend's include
+> to the existing one; do not create a second SPF record (that breaks SPF for both senders):
+> `v=spf1 include:_spf.dmail.sa include:amazonses.com ~all` (use the exact includes Resend + dmail show).
 
-| Type | Host | Value | Purpose |
+| Type | Host | Value | Notes |
 |---|---|---|---|
-| TXT | `send.<domain>` (or as shown) | `v=spf1 include:amazonses.com ~all` (exact value from Resend) | SPF |
-| TXT/CNAME | `resend._domainkey.<domain>` | DKIM key from the Resend dashboard | DKIM |
-| MX | `send.<domain>` | `feedback-smtp.<region>.amazonses.com` (only if Resend requires it for the send subdomain) | bounce routing |
-| TXT | `_dmarc.<domain>` | `v=DMARC1; p=none; rua=mailto:dmarc@qalam.net.sa` | DMARC (start at `p=none`, tighten to `quarantine` later) |
+| TXT | `resend._domainkey.qalam.net.sa` | DKIM key from Resend | New selector — won't collide with existing DKIM. |
+| TXT | `qalam.net.sa` (root) | merged SPF (above) | **Edit the existing record**, don't add a second. |
+| MX | as Resend shows (e.g. `send.qalam.net.sa`) | `feedback-smtp.<region>.amazonses.com` | Only if Resend lists it (a send-subdomain for bounces — does not affect root MX). |
+| TXT | `_dmarc.qalam.net.sa` | `v=DMARC1; p=none; rua=mailto:dmarc@qalam.net.sa` | Keep any existing `_dmarc`; start at `p=none`, tighten later. |
 
-Verify the domain in the Resend dashboard before sending. Use the **exact** values Resend generates
-(they differ per account/region) — the table above is the shape, not literal values.
+Use the **exact** values Resend generates (they differ per account/region). Click **Verify** in Resend
+and wait for all records to go green before sending.
 
 ---
 
@@ -81,13 +88,13 @@ Verify the domain in the Resend dashboard before sending. Use the **exact** valu
 ## 5. Rollout & validation checklist
 
 **Staging first:**
-1. Add + verify both-env DNS in Resend (you can do prod DNS now; verification is independent of cutover).
+1. Add the `qalam.net.sa` domain in Resend and verify its DNS (one domain serves both envs; verification is independent of the code cutover). Remember to **merge** the SPF record (§3).
 2. Set `ResendSettings`/`RESEND_*` in `.env.staging` (`RESTRICT_RECIPIENTS=true`, allowlist your testers).
 3. Add the staging webhook endpoint in Resend; copy its secret into `RESEND_WEBHOOK_SECRET`.
 4. Deploy staging (`docker compose -f docker-compose.staging.yml -p qalam-staging --env-file .env.staging up -d --build`).
    Run DB migrations (auto on staging) so `messaging.EmailDeliveryEvents` exists.
 5. Trigger an OTP email to an allow-listed address → confirm it arrives from
-   `otp@staging-notify.qalam.net.sa` with `[STAGING]` in the subject.
+   `otp@qalam.net.sa` with `[STAGING]` in the subject.
 6. Confirm a webhook row lands in `messaging.EmailDeliveryEvents`; force a bounce (e.g.
    `bounced@resend.dev`) and confirm the address is added to `messaging.EmailSuppressions`.
 7. Confirm a **non**-allow-listed recipient is skipped (logged, not sent).
