@@ -31,7 +31,7 @@ public interface INotificationCopyFactory
 
     // Payments + wallet
     NotificationContent PaymentSucceededForStudent(int enrollmentId, string? courseTitle, decimal amount);
-    NotificationContent PaymentSucceededForTeacher(int enrollmentId, string? studentName, string? courseTitle, decimal amount);
+    NotificationContent PaymentSucceededForTeacher(int enrollmentId, string? courseTitle, decimal teacherEarnings);
     NotificationContent PaymentFailed(int enrollmentId, string? courseTitle, string? reason);
     NotificationContent WalletToppedUp(decimal amount);
 

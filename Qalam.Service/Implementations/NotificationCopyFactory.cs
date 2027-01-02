@@ -345,17 +345,16 @@ public class NotificationCopyFactory : INotificationCopyFactory
             qalamRoute: $"enrollments/{enrollmentId}");
     }
 
-    public NotificationContent PaymentSucceededForTeacher(int enrollmentId, string? studentName, string? courseTitle, decimal amount)
+    public NotificationContent PaymentSucceededForTeacher(int enrollmentId, string? courseTitle, decimal teacherEarnings)
     {
-        NameOr(studentName, "طالب", "A student", out var sAr, out var sEn);
         var course = string.IsNullOrWhiteSpace(courseTitle) ? "" : $" في {courseTitle}";
         var courseEn = string.IsNullOrWhiteSpace(courseTitle) ? "" : $" for {courseTitle}";
         return Build(
             NotificationTypes.PaymentSucceeded,
             "تم استلام دفعة",
             "Payment received",
-            $"دفع {sAr} {Sar(amount)}{course}.",
-            $"{sEn} paid {Sar(amount)}{courseEn}.",
+            $"حصتك {Sar(teacherEarnings)}{course}.",
+            $"Your share is {Sar(teacherEarnings)}{courseEn}.",
             kind: "enrollment",
             idKey: "enrollmentId",
             id: enrollmentId,

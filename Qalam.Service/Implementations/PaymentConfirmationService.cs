@@ -107,8 +107,9 @@ public class PaymentConfirmationService : IPaymentConfirmationService
                 {
                     await _dispatcher.NotifyAsync(
                         new[] { teacherUserId },
-                        _copy.PaymentSucceededForTeacher(enrollment.Id, studentName: null,
-                            courseTitle: enrollment.Course?.Title, payment.TotalAmount),
+                        _copy.PaymentSucceededForTeacher(enrollment.Id,
+                            courseTitle: enrollment.Course?.Title,
+                            teacherEarnings: enrollment.PricingSnapshot?.TeacherEarnings ?? 0m),
                         cancellationToken);
                 }
             }
